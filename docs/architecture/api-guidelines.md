@@ -1,0 +1,34 @@
+# API guidelines
+
+## Scope and trust boundaries
+
+The Java core exposes the product API to the React client and an authenticated internal contract to the Python AI service. The core publishes an OpenAPI/Swagger contract; API paths below illustrate resource semantics, not an already implemented or exhaustive interface. Version public and internal contracts deliberately and define compatibility and deprecation policies before release.
+
+Use HTTPS, validate input, and authenticate and authorize every private operation. Derive the user identity from trusted authentication context, never a client-supplied owner ID. Validate ownership and cross-resource consistency on every read and write, including execution polling, proposal review, file access and approval. Shared jobs expose only source-permitted data. Use least-privilege service credentials and encrypted service-to-service traffic; the credential protocol is an open deployment decision. Do not expose AI provider credentials to clients.
+
+## Request and response conventions
+
+- Use JSON for structured resources, UTF-8, consistent resource identifiers and explicit pagination for lists. Define upload formats and limits before launch. The core validates and scans uploaded files and controls private object keys; any direct storage access must be short-lived and scoped to the authorized user and object.
+- Document status codes and a consistent error envelope with a stable code, safe message and correlation ID. Use `400` for invalid input, `401` for missing or invalid authentication, `403` for forbidden actions, `404` for absent or intentionally concealed resources, `409` for state or revision conflicts, and `5xx` for unexpected service failures. Do not reveal secrets or another user's data.
+- Return stable references rather than internal storage paths or provider details. Source attribution and permitted source references accompany job results. Missing profile facts and unknown match inputs must not be presented as confirmed negatives.
+- Support idempotency keys for AI workflow creation and resume approval. Scope keys to the authenticated user and operation, bind them to request content, and reject reuse with different content. Retain the original result for the documented key lifetime. Atomic database constraints and state transitions prevent duplicate finalization even across retries or differing keys.
+- Use revisions or equivalent conditional writes for profile updates and resume approvals; reject stale updates instead of silently overwriting. A stale resume proposal cannot be approved: return `409` with a safe reason and require regeneration as described in the architecture.
+
+## Long-running AI operations
+
+An accepted request returns `202 Accepted` with an execution identifier, current state and a status resource, for example `GET /agent-executions/{id}`. Polling is the initial status delivery mechanism. Responses expose safe failure information for `FAILED` and a private reviewable proposal when `WAITING_FOR_APPROVAL`; they never report completion before the business result is durable. The [state machine](system-architecture.md#asynchronous-execution-and-approval) is authoritative. A failed operation is not returned as a successful generated result.
+
+The AI service receives only the minimum context and execution/attempt identifiers needed for the workflow. Inputs and outputs are versioned, structured and schema-validated using Pydantic in Python and independently validated in Java. The core verifies owner, allowed references, evidence, input revisions and business rules before committing any result. Provider content is untrusted and cannot authorize actions or directly change business records. Timeouts, invalid structured output and exhausted retries yield visible failure.
+
+## Resume review and approval
+
+1. The user requests a proposal for a master resume and job; the core checks access and creates a durable execution.
+2. The core presents the generated proposal, changes and evidence to the same authorized user in `WAITING_FOR_APPROVAL`. Unsupported or ambiguous claims are excluded or flagged for correction, not represented as established facts; unresolved flagged claims cannot be finalized. Proposal availability is not approval.
+3. An explicit approval operation, such as `POST /agent-executions/{id}/approval`, includes the reviewed proposal revision and is idempotent. The core rechecks ownership, state and input revisions. In one guarded finalization process it saves a separate job-specific version and moves the execution to `COMPLETED`. The original upload and master remain unchanged.
+4. An explicit rejection operation records a safe reason and moves the execution to `FAILED` without saving a finalized version. Abandonment does not approve it. A stale proposal requires regeneration; a conflict response never saves the stale version.
+
+Finalization across database and object storage must tolerate retries and crashes without exposing a partial version or creating duplicates. A `COMPLETED` response is returned only once finalized metadata and the associated private object are durable. Cleanup of unreferenced staged objects follows the retention policy.
+
+## Privacy and observability
+
+Collect and transfer only data required for the requested purpose; honor recorded choices and applicable legal obligations. Do not place resume contents, personal data, prompts, access tokens or secrets in URLs, default logs, traces or error bodies. Propagate correlation and execution IDs across services without embedding personal data. Apply rate limits and abuse protection, and monitor failures and latency without disclosing sensitive content. See the [product privacy requirements](../prd/product-requirements.md#non-functional-requirements-and-release-gates).
