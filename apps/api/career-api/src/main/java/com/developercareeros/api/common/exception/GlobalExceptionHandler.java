@@ -2,6 +2,7 @@ package com.developercareeros.api.common.exception;
 
 import com.developercareeros.api.common.response.ApiError;
 import com.developercareeros.api.common.response.ApiErrorResponse;
+import com.developercareeros.api.identity.exception.IdentityException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiErrorResponse> handleBusinessException(BusinessException exception) {
         return error(HttpStatus.BAD_REQUEST, exception.getCode(), exception.getMessage());
+    }
+
+    @ExceptionHandler(IdentityException.class)
+    public ResponseEntity<ApiErrorResponse> handleIdentityException(IdentityException exception) {
+        return error(exception.getStatus(), exception.getCode(), exception.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

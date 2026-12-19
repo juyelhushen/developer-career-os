@@ -38,6 +38,6 @@ class CareerApiApplicationTests {
     @Test
     void onlyHealthActuatorEndpointIsExposed() throws Exception {
         mockMvc.perform(get("/actuator/env"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isUnauthorized());
     }
 }

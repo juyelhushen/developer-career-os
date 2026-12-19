@@ -2,10 +2,6 @@ spring:
   application:
     name: career-api
 
-  profiles:
-    active:
-      - dev
-
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -49,8 +45,22 @@ app:
   security:
     jwt:
       secret: ${JWT_SECRET}
-      issuer: nextrole-api
+      issuer: https://nextrole-api
       access-token-ttl: 15m
+  identity:
+    email-verification-ttl: 24h
+    password-reset-ttl: 30m
+    refresh-token-ttl: 30d
+    max-failed-login-attempts: 5
+    login-lockout-duration: 15m
+    throttle:
+      max-attempts: 5
+      window: 15m
+    refresh-cookie:
+      name: NEXTROLE_REFRESH
+      secure: true
+      same-site: Strict
+      path: /api/v1/auth
 
 logging:
 #  file:
