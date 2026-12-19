@@ -1,5 +1,6 @@
 package com.developercareeros.api.common.exception;
 
+import com.developercareeros.api.TestCurrentUserConfiguration;
 import com.developercareeros.api.common.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -31,13 +32,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.datasource.url=jdbc:h2:mem:exception-handling;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.datasource.password="
 })
 @AutoConfigureMockMvc
-@Import(GlobalExceptionHandlerTests.TestController.class)
+@Import({GlobalExceptionHandlerTests.TestController.class, TestCurrentUserConfiguration.class})
 class GlobalExceptionHandlerTests {
 
     @Autowired
