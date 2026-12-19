@@ -2,6 +2,10 @@ spring:
   application:
     name: career-api
 
+  profiles:
+    active:
+      - dev
+
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -40,6 +44,13 @@ management:
     health:
       show-components: always
       show-details: never
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      issuer: nextrole-api
+      access-token-ttl: 15m
 
 logging:
 #  file:
