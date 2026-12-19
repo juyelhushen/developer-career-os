@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -73,6 +74,7 @@ class CareerProfileControllerTests {
                 .thenReturn(profileResponse());
 
         mockMvc.perform(post("/api/v1/career-profile")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -97,11 +99,13 @@ class CareerProfileControllerTests {
         when(careerProfileService.updateProfile(eq(USER_ID), any(UpdateCareerProfileRequest.class)))
                 .thenReturn(profileResponse());
 
-        mockMvc.perform(get("/api/v1/career-profile"))
+        mockMvc.perform(get("/api/v1/career-profile")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString()))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fullName").value("Ada Lovelace"));
 
         mockMvc.perform(put("/api/v1/career-profile")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"fullName":"Ada Lovelace","email":"ada@example.com"}
@@ -118,7 +122,8 @@ class CareerProfileControllerTests {
         when(currentUserProvider.getCurrentUserId()).thenReturn(USER_ID);
         when(careerProfileService.getProfile(USER_ID)).thenThrow(new ResourceNotFoundException("Profile not found."));
 
-        mockMvc.perform(get("/api/v1/career-profile"))
+        mockMvc.perform(get("/api/v1/career-profile")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString()))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
@@ -131,6 +136,7 @@ class CareerProfileControllerTests {
                 .thenThrow(new BusinessException("PROFILE_ALREADY_EXISTS", "Profile already exists."));
 
         mockMvc.perform(post("/api/v1/career-profile")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"fullName":"","email":"invalid"}
@@ -140,6 +146,7 @@ class CareerProfileControllerTests {
                 .andExpect(jsonPath("$.errors").isArray());
 
         mockMvc.perform(post("/api/v1/career-profile")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"fullName":"Ada","email":"ada@example.com"}
@@ -158,17 +165,20 @@ class CareerProfileControllerTests {
         doNothing().when(careerProfileService).deleteWorkExperience(USER_ID, RESOURCE_ID);
 
         mockMvc.perform(post("/api/v1/career-profile/experiences")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(workExperienceJson()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.companyName").value("Analytical Engines"));
 
         mockMvc.perform(put("/api/v1/career-profile/experiences/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(workExperienceJson()))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(delete("/api/v1/career-profile/experiences/" + RESOURCE_ID))
+        mockMvc.perform(delete("/api/v1/career-profile/experiences/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString()))))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
@@ -189,33 +199,39 @@ class CareerProfileControllerTests {
                 .thenReturn(educationResponse());
 
         mockMvc.perform(post("/api/v1/career-profile/skills")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"Java","category":"PROGRAMMING_LANGUAGE","proficiency":"ADVANCED"}
                                 """))
                 .andExpect(status().isCreated());
         mockMvc.perform(put("/api/v1/career-profile/skills/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"Java","category":"PROGRAMMING_LANGUAGE","proficiency":"ADVANCED"}
                                 """))
                 .andExpect(status().isOk());
-        mockMvc.perform(delete("/api/v1/career-profile/skills/" + RESOURCE_ID))
+        mockMvc.perform(delete("/api/v1/career-profile/skills/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString()))))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(post("/api/v1/career-profile/education")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"institution":"University","degree":"BSc"}
                                 """))
                 .andExpect(status().isCreated());
         mockMvc.perform(put("/api/v1/career-profile/education/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"institution":"University","degree":"BSc"}
                                 """))
                 .andExpect(status().isOk());
-        mockMvc.perform(delete("/api/v1/career-profile/education/" + RESOURCE_ID))
+        mockMvc.perform(delete("/api/v1/career-profile/education/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString()))))
                 .andExpect(status().isNoContent());
     }
 
@@ -230,24 +246,29 @@ class CareerProfileControllerTests {
                 .thenReturn(preferenceResponse());
 
         mockMvc.perform(post("/api/v1/career-profile/projects")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"Project","description":"Description","technologies":["Java"]}
                                 """))
                 .andExpect(status().isCreated());
         mockMvc.perform(put("/api/v1/career-profile/projects/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"Project","description":"Description","technologies":["Java"]}
                                 """))
                 .andExpect(status().isOk());
-        mockMvc.perform(delete("/api/v1/career-profile/projects/" + RESOURCE_ID))
+        mockMvc.perform(delete("/api/v1/career-profile/projects/" + RESOURCE_ID)
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString()))))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/v1/career-profile/preferences"))
+        mockMvc.perform(get("/api/v1/career-profile/preferences")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString()))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.targetRoles[0]").value("Engineer"));
         mockMvc.perform(put("/api/v1/career-profile/preferences")
+                        .with(jwt().jwt(jwt -> jwt.subject(USER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"currency":"INR","targetRoles":["Engineer"],"preferredLocations":["Remote"]}

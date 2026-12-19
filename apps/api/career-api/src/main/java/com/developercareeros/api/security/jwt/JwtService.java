@@ -16,13 +16,14 @@ public class JwtService {
     private final JwtDecoder jwtDecoder;
     private final JwtProperties properties;
 
-    public String generateAccessToken(UUID userId) {
+    public String generateAccessToken(UUID userId, UUID sessionId) {
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plus(properties.accessTokenTtl());
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
                 .subject(userId.toString())
+                .claim("sid", sessionId.toString())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
                 .id(UUID.randomUUID().toString())

@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: ${PG_IT_DB_URL:}
+    username: ${PG_IT_DB_USERNAME:}
+    password: ${PG_IT_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+
+app:
+  security:
+    jwt:
+      secret: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      issuer: https://nextrole-api
+      access-token-ttl: 15m
+  identity:
+    max-failed-login-attempts: 3

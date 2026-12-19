@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:career-api-tests;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:career-api-auth-tests;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
     username: sa
     password:
@@ -14,5 +14,5 @@ app:
   security:
     jwt:
       secret: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
-      issuer: nextrole-api
+      issuer: https://nextrole-api
       access-token-ttl: 15m

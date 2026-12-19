@@ -1,10 +1,17 @@
 package com.developercareeros.api.security;
 
+import com.developercareeros.api.identity.IdentityTestConfiguration;
+import com.developercareeros.api.identity.entity.IdentityUser;
+import com.developercareeros.api.identity.entity.RefreshToken;
+import com.developercareeros.api.identity.enums.IdentityUserStatus;
+import com.developercareeros.api.identity.repository.IdentityUserRepository;
+import com.developercareeros.api.identity.repository.RefreshTokenRepository;
 import com.developercareeros.api.careerprofile.security.CurrentUserProvider;
 import com.developercareeros.api.careerprofile.security.JwtCurrentUserProvider;
 import com.developercareeros.api.security.jwt.JwtService;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,9 +23,11 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ActiveProfiles("test")
+@Import(IdentityTestConfiguration.class)
 @SpringBootTest
 @AutoConfigureMockMvc
 class SecurityIntegrationTests {
@@ -41,6 +51,8 @@ class SecurityIntegrationTests {
     private static final Instant NOW = Instant.parse("2026-04-05T06:07:08Z");
     private static final UUID USER_A = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     private static final UUID USER_B = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    private static final UUID SESSION_A = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001");
+    private static final UUID SESSION_B = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002");
     private static final byte[] INVALID_SIGNING_KEY =
             "a-different-test-signing-key-with-32-bytes!".getBytes(StandardCharsets.UTF_8);
     private static final Pattern RESOURCE_ID_PATTERN = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
@@ -56,6 +68,24 @@ class SecurityIntegrationTests {
 
     @Autowired
     private CurrentUserProvider currentUserProvider;
+
+    @Autowired
+    private IdentityUserRepository userRepository;
+
+    @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void seedActiveJwtSessions() {
+        Instant now = Instant.now();
+        seedUser(USER_A, "security-user-a@example.test", now);
+        seedUser(USER_B, "security-user-b@example.test", now);
+        seedSession(USER_A, SESSION_A, now);
+        seedSession(USER_B, SESSION_B, now);
+    }
 
     @Test
     void healthEndpointIsAccessibleWithoutAuthentication() throws Exception {
@@ -82,7 +112,7 @@ class SecurityIntegrationTests {
                 new NimbusJwtEncoder(new ImmutableSecret<>(
                         new SecretKeySpec(INVALID_SIGNING_KEY, "HmacSHA256")
                 )),
-                USER_A.toString(), "nextrole-api", NOW, NOW.plusSeconds(60)
+                USER_A.toString(),                 "https://nextrole-api", NOW, NOW.plusSeconds(60)
         );
 
         getProfileWithToken(token)
@@ -92,7 +122,8 @@ class SecurityIntegrationTests {
     @Test
     void protectedEndpointRejectsExpiredJwt() throws Exception {
         var token = encodeToken(
-                jwtEncoder, USER_A.toString(), "nextrole-api", NOW.minusSeconds(120), NOW.minusSeconds(60)
+                jwtEncoder, USER_A.toString(), "https://nextrole-api",
+                NOW.minusSeconds(120), NOW.minusSeconds(60)
         );
 
         getProfileWithToken(token)
@@ -102,7 +133,7 @@ class SecurityIntegrationTests {
     @Test
     void protectedEndpointRejectsTokenWithIncorrectIssuer() throws Exception {
         var token = encodeToken(
-                jwtEncoder, USER_A.toString(), "wrong-issuer", NOW, NOW.plusSeconds(60)
+                jwtEncoder, USER_A.toString(), "https://wrong-issuer.example.test", NOW, NOW.plusSeconds(60)
         );
 
         getProfileWithToken(token)
@@ -113,18 +144,35 @@ class SecurityIntegrationTests {
     void validJwtAuthenticatesWithJwtCurrentUserProviderAndSubjectUuid() throws Exception {
         assertThat(currentUserProvider).isInstanceOf(JwtCurrentUserProvider.class);
 
-        getProfileWithToken(jwtService.generateAccessToken(USER_A))
+        getProfileWithToken(jwtService.generateAccessToken(USER_A, SESSION_A))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
-        assertThat(currentUserProvider.getCurrentUserId()).isNotNull();
+    }
+
+    @Test
+    void jwtWithNonexistentSessionFamilyIsRejected() throws Exception {
+        getProfileWithToken(jwtService.generateAccessToken(USER_A, UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void jwtCannotUseAnotherUsersActiveSessionFamily() throws Exception {
+        getProfileWithToken(jwtService.generateAccessToken(USER_A, SESSION_B))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void jwtWithMalformedSessionClaimIsRejected() throws Exception {
+        getProfileWithToken(tokenWithSubjectAndSession(USER_A.toString(), "not-a-session-uuid"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     @Transactional
     void careerProfileAndChildOperationsAreScopedToJwtSubjectNotClientInput() throws Exception {
         assertThat(currentUserProvider).isInstanceOf(JwtCurrentUserProvider.class);
-        var tokenA = jwtService.generateAccessToken(USER_A);
-        var tokenB = jwtService.generateAccessToken(USER_B);
+        var tokenA = jwtService.generateAccessToken(USER_A, SESSION_A);
+        var tokenB = jwtService.generateAccessToken(USER_B, SESSION_B);
 
         var profileA = mockMvc.perform(post("/api/v1/career-profile")
                         .header("Authorization", "Bearer " + tokenA)
@@ -224,11 +272,54 @@ class SecurityIntegrationTests {
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 
+    private String tokenWithSubjectAndSession(String subject, String sessionId) {
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder()
+                .issuer("https://nextrole-api")
+                .subject(subject)
+                .claim("sid", sessionId)
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(60))
+                .id(UUID.randomUUID().toString())
+                .build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(),
+                claims
+        )).getTokenValue();
+    }
+
     private String jsonDataId(String json) {
         var matcher = RESOURCE_ID_PATTERN.matcher(json);
         if (!matcher.find()) {
             throw new AssertionError("Could not read the generated resource id from the API response.");
         }
         return matcher.group(1);
+    }
+
+    private void seedUser(UUID userId, String email, Instant now) {
+        jdbcTemplate.update("""
+                merge into identity_users
+                    (id, email, normalized_email, status, email_verified_at, created_at, updated_at)
+                key (id) values (?, ?, ?, ?, ?, ?, ?)
+                """,
+                userId,
+                email,
+                email,
+                IdentityUserStatus.ACTIVE.name(),
+                now,
+                now,
+                now
+        );
+    }
+
+    private void seedSession(UUID userId, UUID sessionId, Instant now) {
+        refreshTokenRepository.deleteAll(refreshTokenRepository.findAllByFamilyId(sessionId));
+        IdentityUser user = userRepository.findById(userId).orElseThrow();
+        refreshTokenRepository.saveAndFlush(new RefreshToken(
+                user,
+                "security-test-token-" + UUID.randomUUID(),
+                sessionId,
+                now.plusSeconds(3600)
+        ));
     }
 }

@@ -1,0 +1,4 @@
+app:
+  identity:
+    refresh-cookie:
+      secure: false
