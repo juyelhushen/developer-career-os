@@ -1,0 +1,38 @@
+name: PostgreSQL integration
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: career_api_it_test
+          POSTGRES_USER: career_api_it
+          POSTGRES_PASSWORD: integration-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U career_api_it -d career_api_it_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      RUN_POSTGRES_IT: "true"
+      PG_IT_DB_URL: jdbc:postgresql://localhost:5432/career_api_it_test
+      PG_IT_DB_USERNAME: career_api_it
+      PG_IT_DB_PASSWORD: integration-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Run unit and PostgreSQL integration tests
+        working-directory: apps/api/career-api
+        run: ./mvnw --batch-mode clean verify
