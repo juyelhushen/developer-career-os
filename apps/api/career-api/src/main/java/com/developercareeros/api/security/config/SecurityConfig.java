@@ -9,6 +9,7 @@ import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -44,14 +45,20 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository(identityProperties))
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                         .requireCsrfProtectionMatcher(SecurityConfig::requiresCookieCsrf)
                 )
+//                .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
-                            .requestMatchers(HttpMethod.POST, PUBLIC_AUTH_POSTS.toArray(String[]::new)).permitAll();
+                            .requestMatchers(HttpMethod.POST, PUBLIC_AUTH_POSTS.toArray(String[]::new)).permitAll()
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/api/v1/auth/login"
+                    ).permitAll();
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         auth.requestMatchers(
                                 "/v3/api-docs/**",
