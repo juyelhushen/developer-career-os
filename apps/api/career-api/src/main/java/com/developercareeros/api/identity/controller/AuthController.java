@@ -17,6 +17,8 @@ import com.developercareeros.api.identity.service.IdentityAuthService;
 import com.developercareeros.api.identity.service.IssuedSession;
 import com.developercareeros.api.identity.service.RegistrationService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -98,7 +100,18 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Authenticate with email and password")
+//    @Operation(summary = "Authenticate with email and password")
+    @Operation(
+            summary = "Login",
+            parameters = {
+                    @Parameter(
+                            name = "X-XSRF-TOKEN",
+                            in = ParameterIn.HEADER,
+                            required = true,
+                            description = "Copy the plain value from the XSRF-TOKEN cookie."
+                    )
+            }
+    )
     public ResponseEntity<ApiResponse<LoginResponse>> login(
             @Valid @RequestBody LoginRequest request
     ) {
@@ -107,7 +120,18 @@ public class AuthController {
     }
 
     @PostMapping("/refresh")
-    @Operation(summary = "Rotate the current refresh token")
+//    @Operation(summary = "Rotate the current refresh token")
+    @Operation(
+            summary = "Refresh",
+            parameters = {
+                    @Parameter(
+                            name = "X-XSRF-TOKEN",
+                            in = ParameterIn.HEADER,
+                            required = true,
+                            description = "Copy the plain value from the XSRF-TOKEN cookie."
+                    )
+            }
+    )
     public ResponseEntity<?> refresh(HttpServletRequest request) {
         String rawRefreshToken = readRefreshToken(request);
         try {
@@ -120,7 +144,18 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    @Operation(summary = "Revoke the current refresh-token session")
+//    @Operation(summary = "Revoke the current refresh-token session")
+    @Operation(
+            summary = "Logout",
+            parameters = {
+                    @Parameter(
+                            name = "X-XSRF-TOKEN",
+                            in = ParameterIn.HEADER,
+                            required = true,
+                            description = "Copy the plain value from the XSRF-TOKEN cookie."
+                    )
+            }
+    )
     public ResponseEntity<Void> logout(HttpServletRequest request) {
         authService.logout(readRefreshToken(request));
         return ResponseEntity.noContent()
@@ -164,8 +199,12 @@ public class AuthController {
     }
 
     @GetMapping("/csrf")
-    @Operation(summary = "Issue a CSRF token for cookie-sensitive authentication requests")
-    public ApiResponse<String> csrf(CsrfToken csrfToken) {
+    @Operation(
+            summary = "Issue a CSRF token for cookie-sensitive authentication requests",
+            description = "Send the XSRF-TOKEN cookie value in the X-XSRF-TOKEN header for login, refresh, and logout. "
+                    + "The response body contains a masked token for form parameters."
+    )
+    public ApiResponse<String> csrf(@Parameter(hidden = true) CsrfToken csrfToken) {
         return ApiResponse.success("CSRF token issued.", csrfToken.getToken());
     }
 
