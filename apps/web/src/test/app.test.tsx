@@ -7,6 +7,11 @@ import { AppProviders } from '@/app/providers/AppProviders'
 import { AppRouter } from '@/app/router'
 import type { PropsWithChildren } from 'react'
 
+vi.mock('@/features/dashboard/api/career-profile', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCareerProfile: vi.fn().mockResolvedValue(null),
+}))
+
 vi.mock('@/features/auth/context/AuthProvider', async () => {
   const { AuthContext } = await import('@/features/auth/context/AuthContext')
   return {
@@ -42,16 +47,15 @@ function renderRoute(path = '/dashboard') {
 }
 
 describe('application shell', () => {
-  it('redirects the root to the dashboard and clearly marks sample data', () => {
+  it('redirects the root to the dashboard without showing sample data', () => {
     window.history.replaceState({}, '', '/')
     render(<App />)
     expect(
       screen.getByRole('heading', { name: 'A clearer path forward.' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/static demonstration data/i)).toBeInTheDocument()
     expect(
-      screen.getByRole('progressbar', { name: 'Example profile completeness' }),
-    ).toHaveAttribute('aria-valuenow', '65')
+      screen.queryByText(/example profile completeness/i),
+    ).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Notifications coming soon' }),
     ).toBeDisabled()

@@ -9,6 +9,7 @@ import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppRouter } from '@/app/router'
+import { QueryProvider } from '@/app/providers/QueryProvider'
 import { AuthProvider } from '@/features/auth/context/AuthProvider'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { apiClient } from '@/services/api/api-client'
@@ -77,12 +78,14 @@ function Controls() {
 function renderSession(path = '/dashboard') {
   return render(
     <StrictMode>
-      <AuthProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <Controls />
-          <AppRouter />
-        </MemoryRouter>
-      </AuthProvider>
+      <QueryProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <Controls />
+            <AppRouter />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryProvider>
     </StrictMode>,
   )
 }
@@ -207,7 +210,7 @@ describe('session lifecycle', () => {
               release = done
             })
       }
-      if (config.url?.startsWith('/career')) {
+      if (config.url?.startsWith('/career/')) {
         if (config.headers.get('Authorization') === 'Bearer initial-token')
           throw failure(config, 401, 'EXPIRED')
         return {}
@@ -227,7 +230,7 @@ describe('session lifecycle', () => {
     })
     expect(refreshes).toBe(2)
     const protectedCalls = calls.filter((call) =>
-      call.url?.startsWith('/career'),
+      call.url?.startsWith('/career/'),
     )
     expect(protectedCalls).toHaveLength(4)
     expect(

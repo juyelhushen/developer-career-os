@@ -1,8 +1,9 @@
 # NextRole web
 
 React, TypeScript and Vite frontend. The application shell includes a dashboard
-preview and workspace navigation. Dashboard numbers and activity are static
-demonstration data, not account data. Search, notifications and product
+and workspace navigation. The dashboard reads the authenticated user's career
+profile. Application tracking and activity history are not yet available.
+Search, notifications and other product
 workflows are not implemented. Public authentication screens are available at
 `/login`, `/register`, `/verify-email`, `/forgot-password` and `/reset-password`.
 Registration, verification, password recovery and login call the backend.
@@ -77,6 +78,18 @@ explicitly. There is no cross-tab refresh coordination: simultaneous refreshes
 in different tabs can trigger backend replay detection and revoke the session.
 Use one tab until cross-tab coordination is implemented and security reviewed.
 The refresh cookie is HttpOnly and never read by JavaScript.
+
+The dashboard fetches `GET /career-profile` through the authenticated client.
+A profile-not-found response shows onboarding; other failures offer a retry.
+Completion is the rounded percentage of seven equally weighted sections:
+name and email, headline and summary, at least one skill, experience, education
+entry and project, and at least one career preference. This is a guidance
+indicator, not a backend score. Queries are scoped to the current session and
+removed when no longer observed. The protected profile page uses the existing
+career profile API to create and edit profile details, experiences, skills,
+education, projects and preferences. Salary amounts have no assumed time period.
+Updates replace complete resources; concurrent edits on different devices can
+overwrite one another because the API has no version conflict detection.
 
 The following paths are relative to `/api/v1`. Successful JSON responses have
 `{ success, message, data, timestamp }`; `data` is `null` for message-only

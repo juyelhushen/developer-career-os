@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { CareerProfilePage } from '@/features/career-profile/CareerProfilePage'
 import { AuthLayout } from '@/features/auth/components/AuthLayout'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { loginDestination } from '@/features/auth/utils/destination'
@@ -179,13 +180,17 @@ export function AppRouter() {
         <Route element={<AppLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
-          {navigation.slice(1).map(({ path }) => (
-            <Route
-              key={path}
-              path={path}
-              element={<PlaceholderPage path={path} />}
-            />
-          ))}
+          <Route path="/profile" element={<CareerProfilePage />} />
+          {navigation
+            .slice(1)
+            .filter(({ path }) => path !== '/profile')
+            .map(({ path }) => (
+              <Route
+                key={path}
+                path={path}
+                element={<PlaceholderPage path={path} />}
+              />
+            ))}
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
