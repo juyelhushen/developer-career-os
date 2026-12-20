@@ -42,6 +42,9 @@ public class SecurityConfig {
             IdentityProperties identityProperties,
             Environment environment
     ) throws Exception {
+        if (environment.acceptsProfiles(Profiles.of("dev & !prod"))) {
+            http.cors(Customizer.withDefaults());
+        }
         http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository(identityProperties))

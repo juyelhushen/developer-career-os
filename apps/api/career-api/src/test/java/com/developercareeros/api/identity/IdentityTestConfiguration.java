@@ -4,11 +4,13 @@ import com.developercareeros.api.identity.service.EmailVerificationSender;
 import com.developercareeros.api.identity.service.PasswordResetSender;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Profile;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 @TestConfiguration(proxyBeanMethods = false)
+@Profile({"test", "postgres-it"})
 public class IdentityTestConfiguration {
 
     @Bean
