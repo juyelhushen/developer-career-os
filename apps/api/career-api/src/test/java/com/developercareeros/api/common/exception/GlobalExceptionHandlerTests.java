@@ -1,6 +1,7 @@
 package com.developercareeros.api.common.exception;
 
 import com.developercareeros.api.TestCurrentUserConfiguration;
+import com.developercareeros.api.identity.IdentityTestConfiguration;
 import com.developercareeros.api.common.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -41,9 +42,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=sa",
         "spring.datasource.password="
 })
-@ActiveProfiles("dev")
+@ActiveProfiles({"test", "dev"})
 @AutoConfigureMockMvc
-@Import({GlobalExceptionHandlerTests.TestController.class, TestCurrentUserConfiguration.class})
+@Import({GlobalExceptionHandlerTests.TestController.class, TestCurrentUserConfiguration.class, IdentityTestConfiguration.class})
 @WithMockUser
 class GlobalExceptionHandlerTests {
 

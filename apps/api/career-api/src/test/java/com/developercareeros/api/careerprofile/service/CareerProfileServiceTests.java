@@ -1,6 +1,7 @@
 package com.developercareeros.api.careerprofile.service;
 
 import com.developercareeros.api.TestCurrentUserConfiguration;
+import com.developercareeros.api.identity.IdentityTestConfiguration;
 import com.developercareeros.api.careerprofile.dto.request.CareerPreferenceRequest;
 import com.developercareeros.api.careerprofile.dto.request.CreateCareerProfileRequest;
 import com.developercareeros.api.careerprofile.dto.request.EducationRequest;
@@ -34,8 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Import(TestCurrentUserConfiguration.class)
-@ActiveProfiles("dev")
+@Import({TestCurrentUserConfiguration.class, IdentityTestConfiguration.class})
+@ActiveProfiles({"test", "dev"})
 @SpringBootTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",

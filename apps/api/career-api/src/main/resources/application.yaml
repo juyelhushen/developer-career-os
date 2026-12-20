@@ -48,6 +48,10 @@ app:
       issuer: https://nextrole-api
       access-token-ttl: 15m
   identity:
+    email:
+      api-key: ${RESEND_API_KEY:}
+      from-email: ${RESEND_FROM_EMAIL:}
+      frontend-base-url: ${FRONTEND_BASE_URL:}
     email-verification-ttl: 24h
     password-reset-ttl: 30m
     refresh-token-ttl: 30d

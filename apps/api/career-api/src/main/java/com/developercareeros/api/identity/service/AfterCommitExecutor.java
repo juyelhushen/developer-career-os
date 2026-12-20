@@ -1,5 +1,7 @@
 package com.developercareeros.api.identity.service;
 
+import com.developercareeros.api.identity.service.impl.ResendEmailSender.EmailDeliveryException;
+import com.developercareeros.api.identity.service.impl.ResendEmailSender.FailureCategory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -19,10 +21,17 @@ public class AfterCommitExecutor {
                 try {
                     action.run();
                 } catch (RuntimeException exception) {
-                    log.error(
-                            "Identity email delivery failed after commit (exception type: {}).",
-                            exception.getClass().getName()
-                    );
+                    FailureCategory category = exception instanceof EmailDeliveryException delivery
+                            ? delivery.category() : FailureCategory.UNKNOWN_FAILURE;
+                    Integer status = exception instanceof EmailDeliveryException delivery
+                            ? delivery.httpStatus() : null;
+                    if (status == null) {
+                        log.error("Identity email delivery failed after commit (category: {}, exception type: {}).",
+                                category, exception.getClass().getName());
+                    } else {
+                        log.error("Identity email delivery failed after commit (category: {}, HTTP status: {}, exception type: {}).",
+                                category, status, exception.getClass().getName());
+                    }
                 }
             }
         });

@@ -1,6 +1,7 @@
 package com.developercareeros.api.careerprofile.entity;
 
 import com.developercareeros.api.TestCurrentUserConfiguration;
+import com.developercareeros.api.identity.IdentityTestConfiguration;
 import com.developercareeros.api.careerprofile.enums.EmploymentType;
 import com.developercareeros.api.careerprofile.enums.ExperienceLevel;
 import com.developercareeros.api.careerprofile.enums.ProficiencyLevel;
@@ -32,8 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Import(TestCurrentUserConfiguration.class)
-@ActiveProfiles("dev")
+@Import({TestCurrentUserConfiguration.class, IdentityTestConfiguration.class})
+@ActiveProfiles({"test", "dev"})
 @SpringBootTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",

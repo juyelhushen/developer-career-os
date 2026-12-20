@@ -7,17 +7,12 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("dev & !prod")
-public class DevEmailVerificationSender implements EmailVerificationSender {
-
-    private static final Logger logger = LoggerFactory.getLogger(DevEmailVerificationSender.class);
+@Profile("dev & !prod & !resend & !test")
+public class DevelopmentVerificationSender implements EmailVerificationSender {
+    private static final Logger logger = LoggerFactory.getLogger(DevelopmentVerificationSender.class);
 
     @Override
     public void sendVerificationEmail(String email, String rawToken) {
-        logger.warn(
-                "Development-only email delivery: no email was sent. Verification token for {}: {}",
-                email,
-                rawToken
-        );
+        logger.warn("Development-only verification token for {}: {}", email, rawToken);
     }
 }
