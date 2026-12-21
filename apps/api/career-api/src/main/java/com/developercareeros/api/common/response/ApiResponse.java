@@ -16,5 +16,4 @@ public record ApiResponse<T>(
     public static ApiResponse<Void> success(String message) {
         return new ApiResponse<>(true, message, null, Instant.now());
     }
-
 }

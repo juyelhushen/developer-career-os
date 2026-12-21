@@ -28,6 +28,26 @@ Interview rounds use `POST` and `GET /api/v1/applications/{id}/interviews` and `
 
 `GET /api/v1/applications/upcoming-interviews` returns only scheduled interviews at or after the server's current time, excluding archived applications. Its `data` contains `items`, `page`, `size`, `totalElements`, and `totalPages`; each item has an `interview`, `companyName`, and `jobTitle`. It accepts zero-based `page` and `size` (default 20, maximum 100), ordered by schedule and ID ascending. Interview changes do not change application status or its history.
 
+## Resume foundation API
+
+`POST /api/v1/resumes` creates an owned metadata record with a required nonblank
+`title` of at most 150 characters. It creates no versions. `GET /api/v1/resumes`
+lists non-archived records using zero-based `page` and `size` (default 20,
+maximum 100), ordered by updated time and ID descending. `GET
+/api/v1/resumes/{id}` returns `data.resume` and chronological-by-version-number
+`data.versions`; it also works for archived records. Version metadata omits the
+private storage key. Foreign and nonexistent resources return 404.
+
+`PUT /api/v1/resumes/{id}` accepts `title` and `expectedVersion` and returns
+409 `VERSION_CONFLICT` for a stale version. `POST .../{id}/archive` and
+`POST .../{id}/restore` are idempotent and do not delete versions. `POST
+.../{id}/active-version` accepts `versionId` and `expectedVersion`; the version
+must belong to the same resume and be `READY`, and the resume must not be
+archived. An archived resume yields `400 RESUME_ARCHIVED`, a non-ready version
+yields `400 RESUME_VERSION_NOT_READY`, and a stale version yields 409.
+No upload, version-creation, file download, processing or permanent-deletion
+endpoint is implemented.
+
 ## Long-running AI operations
 
 An accepted request returns `202 Accepted` with an execution identifier, current state and a status resource, for example `GET /agent-executions/{id}`. Polling is the initial status delivery mechanism. Responses expose safe failure information for `FAILED` and a private reviewable proposal when `WAITING_FOR_APPROVAL`; they never report completion before the business result is durable. The [state machine](system-architecture.md#asynchronous-execution-and-approval) is authoritative. A failed operation is not returned as a successful generated result.
