@@ -107,7 +107,7 @@ class PostgresJobApplicationIntegrationTests {
     @Test
     void validatesMigrationsAndEnforcesDomainConstraints() {
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
         jdbc.execute((ConnectionCallback<Void>) connection -> {
             UUID user = UUID.randomUUID();
             UUID application = UUID.randomUUID();
