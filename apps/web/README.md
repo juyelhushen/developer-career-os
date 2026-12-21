@@ -2,7 +2,9 @@
 
 React, TypeScript and Vite frontend. The application shell includes a dashboard
 and workspace navigation. The dashboard reads the authenticated user's career
-profile. Application tracking and activity history are not yet available.
+profile. The applications page supports listing and creating tracked applications;
+the detail page supports editing, status history and transitions, archive and restore,
+and interview management. Upcoming interviews are available from the dashboard.
 Search, notifications and other product
 workflows are not implemented. Public authentication screens are available at
 `/login`, `/register`, `/verify-email`, `/forgot-password` and `/reset-password`.
@@ -90,6 +92,30 @@ career profile API to create and edit profile details, experiences, skills,
 education, projects and preferences. Salary amounts have no assumed time period.
 Updates replace complete resources; concurrent edits on different devices can
 overwrite one another because the API has no version conflict detection.
+
+The application-tracking API integration is in `src/features/applications/api`;
+the list and create UI uses its session-scoped keys with the
+authenticated session ID, `enabled: isAuthenticated && !!sessionId` and
+`gcTime: 0`, as with profile queries. After a successful write, call
+`invalidateApplicationMutation` with the session captured when the write began;
+never cache a mutation response under a different session. Do not retry writes
+automatically. If a network or server failure leaves the outcome uncertain,
+invalidate the same keys and show the latest server state before retrying.
+The helper invalidates lists and the reserved application-dashboard key on
+creation; list/detail on update; list/detail/upcoming/dashboard on archive or
+restore; list/detail/history/dashboard on status changes; and interview lists
+and upcoming queries on interview writes. Application updates also invalidate
+upcoming interviews because company and job title are displayed there. The
+dashboard key is reserved for future application metrics; no dashboard metrics
+API or query currently exists. PUT operations replace editable fields and
+require `expectedVersion`; salary amounts have no assumed time period.
+Editing uses the version loaded when the form opened. A version conflict or
+an uncertain write requires an explicit reload, which discards the draft.
+Archived applications are excluded from the list; restore currently requires
+opening a previously saved detail URL.
+Interview dates are entered in the browser's local time zone and sent as UTC instants;
+existing timestamps are preserved when the scheduled time is not edited. Interview
+conflicts and uncertain writes require an explicit reload that discards the draft.
 
 The following paths are relative to `/api/v1`. Successful JSON responses have
 `{ success, message, data, timestamp }`; `data` is `null` for message-only

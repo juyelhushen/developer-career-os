@@ -195,7 +195,9 @@ describe('dashboard', () => {
       within(sections).getByText(/Missing · At least one education/),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/Application tracking is not available yet/),
+      screen.getByText(
+        /Track applications and prepare for upcoming interviews/,
+      ),
     ).toBeInTheDocument()
     expect(
       screen.getByText(/Activity history is not available yet/),

@@ -2,13 +2,17 @@ package com.developercareeros.api.application.service;
 
 import com.developercareeros.api.application.domain.entity.ApplicationStatusHistory;
 import com.developercareeros.api.application.domain.entity.JobApplication;
+import com.developercareeros.api.application.domain.enums.ApplicationStatus;
 import com.developercareeros.api.application.dto.ApplicationPageResponse;
 import com.developercareeros.api.application.dto.ApplicationRequest;
 import com.developercareeros.api.application.dto.ApplicationResponse;
+import com.developercareeros.api.application.dto.ApplicationStatusRequest;
+import com.developercareeros.api.application.dto.ApplicationStatusHistoryResponse;
 import com.developercareeros.api.application.mapper.ApplicationMapper;
 import com.developercareeros.api.application.repository.ApplicationStatusHistoryRepository;
 import com.developercareeros.api.application.repository.JobApplicationRepository;
 import com.developercareeros.api.common.exception.ResourceNotFoundException;
+import com.developercareeros.api.common.exception.BusinessException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.OptimisticLockException;
@@ -18,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Locale;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -76,6 +81,33 @@ public class ApplicationService {
         mapper.replace(entity, request);
         applications.flush();
         return mapper.toResponse(entity);
+    }
+
+    @Transactional
+    public ApplicationResponse changeStatus(UUID userId, UUID id, ApplicationStatusRequest request) {
+        JobApplication entity = owned(userId, id);
+        if (request.expectedVersion() == null || entity.getVersion() != request.expectedVersion()) {
+            throw new OptimisticLockException("Version mismatch");
+        }
+        var previousStatus = entity.getApplicationStatus();
+        var newStatus = ApplicationStatus.valueOf(request.status());
+        if (previousStatus == newStatus) {
+            throw new BusinessException("SAME_APPLICATION_STATUS", "Application already has this status.");
+        }
+        entity.setApplicationStatus(newStatus);
+        applications.flush();
+        history.save(new ApplicationStatusHistory(entity, previousStatus, newStatus, Instant.now(), request.note()));
+        applications.flush();
+        return mapper.toResponse(entity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApplicationStatusHistoryResponse> statusHistory(UUID userId, UUID id) {
+        owned(userId, id);
+        return history.findByApplicationIdAndApplicationUserIdOrderByChangedAtAscIdAsc(id, userId).stream()
+                .map(entry -> new ApplicationStatusHistoryResponse(entry.getPreviousStatus(), entry.getNewStatus(),
+                        entry.getChangedAt(), entry.getNote()))
+                .toList();
     }
 
     @Transactional

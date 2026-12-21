@@ -13,6 +13,9 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { CareerProfilePage } from '@/features/career-profile/CareerProfilePage'
+import { ApplicationsPage } from '@/features/applications/ApplicationsPage'
+import { ApplicationDetailPage } from '@/features/applications/ApplicationDetailPage'
+import { UpcomingInterviewsPage } from '@/features/applications/UpcomingInterviewsPage'
 import { AuthLayout } from '@/features/auth/components/AuthLayout'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { loginDestination } from '@/features/auth/utils/destination'
@@ -32,7 +35,6 @@ const ResetPasswordPage = lazy(
 
 const descriptions: Record<string, string> = {
   '/jobs': 'Find opportunities that align with your skills and ambitions.',
-  '/applications': 'Keep your opportunities organized as you move forward.',
   '/profile': 'Bring your experience, skills and career goals together.',
   '/interview-prep':
     'Prepare for the conversations that move your career forward.',
@@ -181,9 +183,20 @@ export function AppRouter() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/profile" element={<CareerProfilePage />} />
+          <Route path="/applications" element={<ApplicationsPage />} />
+          <Route
+            path="/applications/upcoming-interviews"
+            element={<UpcomingInterviewsPage />}
+          />
+          <Route
+            path="/applications/:applicationId"
+            element={<ApplicationDetailPage />}
+          />
           {navigation
             .slice(1)
-            .filter(({ path }) => path !== '/profile')
+            .filter(
+              ({ path }) => path !== '/profile' && path !== '/applications',
+            )
             .map(({ path }) => (
               <Route
                 key={path}
