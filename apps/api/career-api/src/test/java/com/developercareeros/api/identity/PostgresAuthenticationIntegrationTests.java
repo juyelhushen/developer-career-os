@@ -75,7 +75,8 @@ class PostgresAuthenticationIntegrationTests {
     void allFlywayMigrationsApplyAndHibernateValidatesTheMigratedSchema() {
         assertThat(entityManagerFactory).isNotNull();
         assertThat(flyway.info().current()).isNotNull();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
+        flyway.validate();
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false",
                 Integer.class

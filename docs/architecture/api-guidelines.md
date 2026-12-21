@@ -14,6 +14,14 @@ Use HTTPS, validate input, and authenticate and authorize every private operatio
 - Support idempotency keys for AI workflow creation and resume approval. Scope keys to the authenticated user and operation, bind them to request content, and reject reuse with different content. Retain the original result for the documented key lifetime. Atomic database constraints and state transitions prevent duplicate finalization even across retries or differing keys.
 - Use revisions or equivalent conditional writes for profile updates and resume approvals; reject stale updates instead of silently overwriting. A stale resume proposal cannot be approved: return `409` with a safe reason and require regeneration as described in the architecture.
 
+## Job application API
+
+Authenticated users can create and list private applications at `POST` and `GET /api/v1/applications`, retrieve or replace one at `GET` and `PUT /api/v1/applications/{id}`, and archive or restore it at `POST /api/v1/applications/{id}/archive` or `/restore`. Repeated archive and restore calls are idempotent. Detail and update also work for archived records; lists exclude them. Foreign-owned and nonexistent IDs return the same 404.
+
+Create defaults the status to `SAVED` and currency to `INR`. The replacement PUT accepts the editable fields and requires `expectedVersion`, taken from the previous response's `version`; omitted optional fields are cleared, except omitted or null currency defaults to `INR`. Status is not editable through PUT. A stale version returns `409 VERSION_CONFLICT`; reload before retrying. Salary amounts have no implied period.
+
+The list accepts zero-based `page` (default 0), `size` (default 20, maximum 100), `status`, and case-insensitive substring filters `company` and `title`. `sort` is one `field,direction` pair; fields are `updatedAt`, `createdAt`, `companyName`, `jobTitle`, `applicationStatus`, and `id`, with `asc` or `desc` directions. The default is `updatedAt,desc`, with ID in the same direction as a deterministic tie-breaker. Invalid or repeated parameters return 400. The response's `data` contains `items`, `page`, `size`, `totalElements`, and `totalPages`.
+
 ## Long-running AI operations
 
 An accepted request returns `202 Accepted` with an execution identifier, current state and a status resource, for example `GET /agent-executions/{id}`. Polling is the initial status delivery mechanism. Responses expose safe failure information for `FAILED` and a private reviewable proposal when `WAITING_FOR_APPROVAL`; they never report completion before the business result is durable. The [state machine](system-architecture.md#asynchronous-execution-and-approval) is authoritative. A failed operation is not returned as a successful generated result.
