@@ -3,8 +3,12 @@ package com.developercareeros.api.application;
 import com.developercareeros.api.identity.IdentityTestConfiguration;
 import com.developercareeros.api.identity.PostgresIntegrationDatabaseGuard;
 import com.developercareeros.api.application.dto.ApplicationRequest;
+import com.developercareeros.api.application.dto.ApplicationStatusRequest;
+import com.developercareeros.api.application.dto.InterviewRequest;
+import com.developercareeros.api.application.domain.enums.ApplicationStatus;
 import com.developercareeros.api.application.service.ApplicationListParameters;
 import com.developercareeros.api.application.service.ApplicationService;
+import com.developercareeros.api.application.service.InterviewService;
 import com.developercareeros.api.application.repository.ApplicationStatusHistoryRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -23,6 +27,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.util.UUID;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,6 +44,42 @@ class PostgresJobApplicationIntegrationTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired ApplicationService service;
     @Autowired ApplicationStatusHistoryRepository history;
+    @Autowired InterviewService interviewService;
+
+    @Test
+    void interviewCrudAndUpcomingQueryUsePostgres() {
+        UUID user = UUID.randomUUID();
+        String email = user + "@example.test";
+        jdbc.update("insert into identity_users (id, email, normalized_email, status) values (?, ?, ?, 'PENDING_VERIFICATION')",
+                user, email, email);
+        var app = service.create(user, new ApplicationRequest("Acme", "Engineer", null, null, null, null,
+                null, null, null, null, null, null, null, null, null));
+        var request = new InterviewRequest("Coding", "CODING", Instant.now().plus(10, ChronoUnit.DAYS),
+                "SCHEDULED", null, null, null, null, null);
+        var created = interviewService.create(user, app.id(), request);
+        assertThat(interviewService.list(user, app.id())).hasSize(1);
+        assertThat(interviewService.upcoming(user, new LinkedMultiValueMap<>()).items())
+                .singleElement().satisfies(item -> assertThat(item.interview().id()).isEqualTo(created.id()));
+        interviewService.delete(user, app.id(), created.id());
+        assertThat(interviewService.list(user, app.id())).isEmpty();
+        assertThat(service.statusHistory(user, app.id())).hasSize(1);
+    }
+
+    @Test
+    void transitionPersistsHistoryInPostgres() {
+        UUID user = UUID.randomUUID();
+        String email = user + "@example.test";
+        jdbc.update("insert into identity_users (id, email, normalized_email, status) values (?, ?, ?, 'PENDING_VERIFICATION')",
+                user, email, email);
+        var created = service.create(user, new ApplicationRequest("Acme", "Engineer", null, null, null,
+                null, null, null, null, null, null, null, null, null, null));
+        var updated = service.changeStatus(user, created.id(),
+                new ApplicationStatusRequest(ApplicationStatus.APPLIED.name(), created.version(), "Applied"));
+        assertThat(updated.applicationStatus()).isEqualTo(ApplicationStatus.APPLIED);
+        assertThat(updated.version()).isEqualTo(created.version() + 1);
+        assertThat(service.statusHistory(user, created.id())).hasSize(2);
+        assertThat(service.statusHistory(user, created.id()).getLast().previousStatus()).isEqualTo(ApplicationStatus.SAVED);
+    }
 
     @Test
     void servicePersistsInitialHistoryAndFiltersWithPostgres() {

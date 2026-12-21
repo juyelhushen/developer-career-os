@@ -182,9 +182,13 @@ export function DashboardPage() {
             </CardHeader>
             <CardContent>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                Application tracking is not available yet. Your application
-                statistics will appear here when the feature is ready.
+                Track applications and prepare for upcoming interviews.
               </p>
+              <Button asChild variant="outline" size="sm" className="mt-4">
+                <Link to="/applications/upcoming-interviews">
+                  View upcoming interviews
+                </Link>
+              </Button>
             </CardContent>
           </Card>
         </section>
