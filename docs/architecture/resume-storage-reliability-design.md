@@ -6,6 +6,8 @@
 
 **Configuration update:** Current storage configuration is consolidated under `app.resume.storage`; see [the storage foundation](resume-storage-foundation.md) for implemented settings and limitations. The historical configuration inventory below reflects the state when this design was written.
 
+**Tombstone proposal:** [Storage operation and destination-key tombstone design](storage-tombstone-design.md) proposes permanent registries and a V8 migration strategy for review; it does not amend ADR-009 or establish an implemented guarantee.
+
 ## 1. Executive summary
 
 Use PostgreSQL to permanently reserve a globally unique operation ID and to select at most one exact S3 object version as the published result. Keep a separate durable record for each physical S3 attempt, with a different server-generated key per attempt. Stream into private, bounded disk staging, calculate SHA-256 over observed bytes, and upload only after validation with an accurate length and replayable body.
