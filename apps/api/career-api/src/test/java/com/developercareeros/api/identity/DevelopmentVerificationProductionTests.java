@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @ActiveProfiles({"dev", "prod"})
 @SpringBootTest(properties = {
+        "app.resume.storage.enabled=false",
         "app.identity.email.api-key=test-key",
         "app.identity.email.from-email=sender@example.test",
         "app.identity.email.frontend-base-url=https://app.example.test"
