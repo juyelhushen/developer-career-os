@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.*;
 
 class InMemoryResumeObjectStorageTests {
     private final StorageProperties properties = new StorageProperties(true, StorageProperties.Provider.MEMORY,
-            10485760, List.of(DocumentFormat.PDF, DocumentFormat.DOCX), "quarantine/", "verified/", null);
+            10485760, List.of(DocumentFormat.PDF, DocumentFormat.DOCX), "quarantine/", "verified/", null,
+            new StorageProperties.Staging(5368709120L, 3));
     private final InMemoryResumeObjectStorage storage = new InMemoryResumeObjectStorage(properties);
 
     @Test

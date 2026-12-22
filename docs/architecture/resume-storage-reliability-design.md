@@ -2,6 +2,10 @@
 
 **Status:** Proposed for review; no adapter, reservation table, worker, or migration is implemented by this document.
 
+**Approved policy update:** [ADR-009](adr/009-storage-operation-reliability.md) records the approved retention, lease, staging-capacity, and orphan-recovery policies. It supersedes conflicting open questions or recommendations in this proposal; other implementation details remain proposals.
+
+**Configuration update:** Current storage configuration is consolidated under `app.resume.storage`; see [the storage foundation](resume-storage-foundation.md) for implemented settings and limitations. The historical configuration inventory below reflects the state when this design was written.
+
 ## 1. Executive summary
 
 Use PostgreSQL to permanently reserve a globally unique operation ID and to select at most one exact S3 object version as the published result. Keep a separate durable record for each physical S3 attempt, with a different server-generated key per attempt. Stream into private, bounded disk staging, calculate SHA-256 over observed bytes, and upload only after validation with an accurate length and replayable body.

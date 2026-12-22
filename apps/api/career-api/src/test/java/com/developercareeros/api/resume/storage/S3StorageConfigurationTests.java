@@ -5,63 +5,78 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import org.mockito.MockedStatic;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class S3StorageConfigurationTests {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(S3StorageConfiguration.class);
+            .withUserConfiguration(StorageConfiguration.class, S3StorageConfiguration.class);
 
     @Test
-    void disabledOrMissingFlagDoesNotCreateClientOrBindProperties() {
-        runner.run(context -> {
-            assertThat(context).hasNotFailed().doesNotHaveBean(S3Client.class)
-                    .doesNotHaveBean(S3StorageProperties.class);
-        });
-        runner.withPropertyValues("nextrole.storage.s3.enabled=false")
-                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(S3Client.class)
-                        .doesNotHaveBean(S3StorageProperties.class));
+    void disabledStorageNeverCreatesS3Client() {
+        runner.withPropertyValues("app.resume.storage.enabled=false", "app.resume.storage.provider=s3")
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(S3Client.class));
     }
 
     @Test
-    void enabledConfigurationCreatesClientWithConfiguredRegionAndDefaultCredentialsChain() {
-        configuredRunner().run(context -> {
-            assertThat(context).hasNotFailed().hasSingleBean(S3Client.class);
-            S3Client client = context.getBean(S3Client.class);
-            assertThat(client.serviceClientConfiguration().region()).isEqualTo(Region.AP_SOUTH_1);
-            assertThat(client.serviceClientConfiguration().credentialsProvider())
-                    .isInstanceOf(DefaultCredentialsProvider.class);
-        });
-        configuredRunner().withPropertyValues("nextrole.storage.s3.region=us-west-2")
+    void enabledS3CreatesClientButNotAWorkingStorageAdapter() {
+        for (String region : new String[]{"ap-south-1", "us-west-2"}) {
+            runner.withInitializer(context -> context.getEnvironment().setActiveProfiles("prod"))
+                    .withPropertyValues("app.resume.storage.enabled=true", "app.resume.storage.provider=s3",
+                            "app.resume.storage.s3.region=" + region,
+                            "app.resume.storage.s3.bucket=test-private-bucket")
+                    .run(context -> {
+                        assertThat(context).hasNotFailed().hasSingleBean(S3Client.class);
+                        S3Client client = context.getBean(S3Client.class);
+                        assertThat(client.serviceClientConfiguration().region()).isEqualTo(Region.of(region));
+                        assertThat(client.serviceClientConfiguration().credentialsProvider())
+                                .isInstanceOf(DefaultCredentialsProvider.class);
+                        assertThat(context.getBean(ResumeObjectStorage.class)).isInstanceOf(DisabledResumeObjectStorage.class);
+                        assertThatThrownBy(() -> context.getBean(ResumeObjectStorage.class).read(null))
+                                .isInstanceOf(StorageException.class)
+                                .extracting(ex -> ((StorageException) ex).getCode())
+                                .isEqualTo(StorageException.Code.STORAGE_UNAVAILABLE);
+                    });
+        }
+    }
+
+    @Test
+    void invalidS3SettingsFailContextStartup() {
+        for (String[] values : new String[][]{
+                {"app.resume.storage.enabled=true", "app.resume.storage.provider=s3"},
+                {"app.resume.storage.enabled=true", "app.resume.storage.provider=s3",
+                        "app.resume.storage.s3.region=ap-south-1", "app.resume.storage.s3.bucket="}
+        }) {
+            runner.withPropertyValues(values).run(context -> assertThat(context).hasFailed());
+        }
+    }
+
+    @Test
+    void relaxedProviderBindingSelectsTheSameS3Client() {
+        runner.withPropertyValues("app.resume.storage.enabled=true", "app.resume.storage.provider=s-3",
+                        "app.resume.storage.s3.region=ap-south-1",
+                        "app.resume.storage.s3.bucket=test-private-bucket")
                 .run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(S3Client.class);
-                    assertThat(context.getBean(S3Client.class).serviceClientConfiguration().region())
-                            .isEqualTo(Region.US_WEST_2);
+                    assertThat(context.getBean(StorageProperties.class).provider()).isEqualTo(StorageProperties.Provider.S3);
                 });
     }
 
     @Test
-    void enabledInvalidConfigurationFailsBeforeClientCreation() {
-        configuredRunner().withPropertyValues("nextrole.storage.s3.bucket=")
-                .run(context -> {
-                    assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure()).hasStackTraceContaining("bucket")
-                            .hasStackTraceContaining("must not be blank");
-                });
-        configuredRunner().withPropertyValues("nextrole.storage.s3.verified-prefix=quarantine/")
-                .run(context -> {
-                    assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure())
-                            .hasRootCauseMessage("Quarantine and verified prefixes must be different");
-                });
-    }
-
-    private ApplicationContextRunner configuredRunner() {
-        return runner.withPropertyValues(
-                "nextrole.storage.s3.enabled=true",
-                "nextrole.storage.s3.region=ap-south-1",
-                "nextrole.storage.s3.bucket=test-private-bucket",
-                "nextrole.storage.s3.quarantine-prefix=quarantine/",
-                "nextrole.storage.s3.verified-prefix=verified/");
+    void springClosesClientWhenContextCloses() {
+        S3Client client = mock(S3Client.class);
+        S3ClientBuilder builder = mock(S3ClientBuilder.class);
+        when(builder.region(Region.AP_SOUTH_1)).thenReturn(builder);
+        when(builder.build()).thenReturn(client);
+        try (MockedStatic<S3Client> factory = mockStatic(S3Client.class)) {
+            factory.when(S3Client::builder).thenReturn(builder);
+            runner.withPropertyValues("app.resume.storage.enabled=true", "app.resume.storage.provider=s3",
+                            "app.resume.storage.s3.region=ap-south-1", "app.resume.storage.s3.bucket=test-private-bucket")
+                    .run(context -> assertThat(context).hasNotFailed().hasSingleBean(S3Client.class));
+            verify(client).close();
+        }
     }
 }
