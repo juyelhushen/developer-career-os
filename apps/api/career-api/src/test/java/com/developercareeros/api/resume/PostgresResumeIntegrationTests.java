@@ -32,9 +32,9 @@ class PostgresResumeIntegrationTests {
     @Autowired EntityManagerFactory entityManagerFactory;
 
     @Test
-    void migrationValidatesAndHibernateStartsAgainstVersionSeven() {
+    void migrationValidatesAndHibernateStartsAgainstVersionEight() {
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
         assertThat(entityManagerFactory.isOpen()).isTrue();
     }
 
