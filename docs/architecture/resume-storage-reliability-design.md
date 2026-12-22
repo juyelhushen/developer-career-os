@@ -8,6 +8,8 @@
 
 **Tombstone proposal:** [Storage operation and destination-key tombstone design](storage-tombstone-design.md) proposes permanent registries and a V8 migration strategy for review; it does not amend ADR-009 or establish an implemented guarantee.
 
+**Decision review:** The [C2A-R3 review](storage-tombstone-design.md#c2a-r3--architecture-decision-review) proposes global-authority, lost-response, and lease/publication semantics. In particular, its treatment of a lock-protected commit crossing lease expiry requires approval and clarifies an ambiguity in this historical proposal; ADR-009 remains authoritative.
+
 ## 1. Executive summary
 
 Use PostgreSQL to permanently reserve a globally unique operation ID and to select at most one exact S3 object version as the published result. Keep a separate durable record for each physical S3 attempt, with a different server-generated key per attempt. Stream into private, bounded disk staging, calculate SHA-256 over observed bytes, and upload only after validation with an accurate length and replayable body.
