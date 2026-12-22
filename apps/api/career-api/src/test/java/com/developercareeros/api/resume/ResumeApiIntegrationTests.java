@@ -103,7 +103,8 @@ class ResumeApiIntegrationTests {
         mvc.perform(get("/api/v1/resumes?size=1").with(jwt().jwt(j -> j.subject(USER.toString()))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2))
                 .andExpect(jsonPath("$.data.totalPages").value(2));
-        for (String query : new String[]{"size=0", "size=101", "page=-1", "unknown=1", "page=1&page=2"}) {
+        for (String query : new String[]{"size=0", "size=101", "page=-1", "unknown=1", "page=1&page=2",
+                "archived=", "archived=yes", "archived=TRUE", "archived=true&archived=false"}) {
             mvc.perform(get("/api/v1/resumes?" + query).with(jwt().jwt(j -> j.subject(USER.toString()))))
                     .andExpect(status().isBadRequest());
         }
@@ -115,6 +116,40 @@ class ResumeApiIntegrationTests {
         }
         mvc.perform(get("/api/v1/resumes/" + own).with(jwt().jwt(j -> j.subject(OTHER.toString()))))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void filtersArchivedResumesByOwnerWithStablePagination() throws Exception {
+        UUID first = create(USER, "First");
+        UUID second = create(USER, "Second");
+        UUID foreign = create(OTHER, "Foreign");
+        create(USER, "Active");
+        for (UUID id : new UUID[]{first, second}) {
+            mvc.perform(post("/api/v1/resumes/" + id + "/archive")
+                    .with(jwt().jwt(j -> j.subject(USER.toString())))).andExpect(status().isOk());
+        }
+        mvc.perform(post("/api/v1/resumes/" + foreign + "/archive")
+                .with(jwt().jwt(j -> j.subject(OTHER.toString())))).andExpect(status().isOk());
+        jdbc.update("update resumes set updated_at = timestamp '2026-01-01 00:00:00' where id = ?", first);
+        jdbc.update("update resumes set updated_at = timestamp '2026-01-02 00:00:00' where id = ?", second);
+        mvc.perform(get("/api/v1/resumes?archived=true&size=1&page=0")
+                        .with(jwt().jwt(j -> j.subject(USER.toString()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.items[0].id").value(second.toString()));
+        mvc.perform(get("/api/v1/resumes?archived=true&size=1&page=1")
+                        .with(jwt().jwt(j -> j.subject(USER.toString()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.items[0].id").value(first.toString()));
+        mvc.perform(get("/api/v1/resumes?archived=false").with(jwt().jwt(j -> j.subject(USER.toString()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].title").value("Active"));
+        mvc.perform(get("/api/v1/resumes?archived=true").with(jwt().jwt(j -> j.subject(OTHER.toString()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(foreign.toString()));
+        mvc.perform(post("/api/v1/resumes/" + foreign + "/restore")
+                .with(jwt().jwt(j -> j.subject(USER.toString())))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/resumes?archived=true")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -131,10 +166,14 @@ class ResumeApiIntegrationTests {
                         .content("{\"title\":\"No version\"}")).andExpect(status().isBadRequest());
         for (int i = 0; i < 2; i++) mvc.perform(post(path + "/archive").with(jwt().jwt(j -> j.subject(USER.toString()))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.archivedAt").isNotEmpty());
+        mvc.perform(get("/api/v1/resumes?archived=true").with(jwt().jwt(j -> j.subject(USER.toString()))))
+                .andExpect(jsonPath("$.data.totalElements").value(1));
         mvc.perform(get("/api/v1/resumes").with(jwt().jwt(j -> j.subject(USER.toString()))))
                 .andExpect(jsonPath("$.data.totalElements").value(0));
         for (int i = 0; i < 2; i++) mvc.perform(post(path + "/restore").with(jwt().jwt(j -> j.subject(USER.toString()))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.archivedAt").isEmpty());
+        mvc.perform(get("/api/v1/resumes?archived=true").with(jwt().jwt(j -> j.subject(USER.toString()))))
+                .andExpect(jsonPath("$.data.totalElements").value(0));
         assertThat(resumes.findByIdAndUserId(id, USER).orElseThrow().getTitle()).isEqualTo("Updated");
     }
 

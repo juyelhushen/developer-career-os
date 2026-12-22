@@ -65,6 +65,7 @@ describe('application shell', () => {
     ['/dashboard', 'Dashboard', 'A clearer path forward.'],
     ['/jobs', 'Discover Jobs', 'Discover Jobs'],
     ['/applications', 'My Applications', 'My Applications'],
+    ['/resumes', 'Resume Library', 'Resume Library'],
     ['/profile', 'Career Profile', 'Career Profile'],
     ['/interview-prep', 'Interview Preparation', 'Interview Preparation'],
   ])(

@@ -32,8 +32,11 @@ Interview rounds use `POST` and `GET /api/v1/applications/{id}/interviews` and `
 
 `POST /api/v1/resumes` creates an owned metadata record with a required nonblank
 `title` of at most 150 characters. It creates no versions. `GET /api/v1/resumes`
-lists non-archived records using zero-based `page` and `size` (default 20,
-maximum 100), ordered by updated time and ID descending. `GET
+lists owned records using zero-based `page` and `size` (default 20,
+maximum 100), ordered by updated time and ID descending. The optional
+`archived` parameter is `true` for archived records or `false` for active
+records; omitting it defaults to `false`. Invalid or repeated values return
+`400 INVALID_QUERY_PARAMETER`. `GET
 /api/v1/resumes/{id}` returns `data.resume` and chronological-by-version-number
 `data.versions`; it also works for archived records. Version metadata omits the
 private storage key. Foreign and nonexistent resources return 404.

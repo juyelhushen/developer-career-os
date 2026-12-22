@@ -37,12 +37,17 @@ public class ResumeService {
 
     @Transactional(readOnly = true)
     public ResumePageResponse list(UUID userId, MultiValueMap<String, String> parameters) {
-        if (parameters.keySet().stream().anyMatch(key -> !Set.of("page", "size").contains(key))
+        if (parameters.keySet().stream().anyMatch(key -> !Set.of("page", "size", "archived").contains(key))
                 || parameters.values().stream().anyMatch(values -> values.size() != 1)) throw invalidParameters();
         int page = number(parameters.getFirst("page"), 0);
         int size = number(parameters.getFirst("size"), 20);
         if (size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) throw invalidParameters();
-        var result = resumes.findByUserIdAndArchivedAtIsNullOrderByUpdatedAtDescIdDesc(userId, PageRequest.of(page, size));
+        String archived = parameters.getFirst("archived");
+        if (archived != null && !archived.equals("true") && !archived.equals("false")) throw invalidParameters();
+        var pageable = PageRequest.of(page, size);
+        var result = "true".equals(archived)
+                ? resumes.findByUserIdAndArchivedAtIsNotNullOrderByUpdatedAtDescIdDesc(userId, pageable)
+                : resumes.findByUserIdAndArchivedAtIsNullOrderByUpdatedAtDescIdDesc(userId, pageable);
         return new ResumePageResponse(result.getContent().stream().map(ResumeResponse::from).toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
