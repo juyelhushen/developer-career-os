@@ -1,18 +1,18 @@
 # Resume storage reliability design
 
-**Status:** Proposed for review; no adapter, reservation table, worker, or migration is implemented by this document.
+**Status:** Decisions and detailed proposals for future work; V8 provides operation and attempt tables, but no durable staging coordinator, S3 adapter or recovery worker is implemented.
 
 **Approved policy update:** [ADR-009](adr/009-storage-operation-reliability.md) records the approved retention, lease, staging-capacity, and orphan-recovery policies. It supersedes conflicting open questions or recommendations in this proposal; other implementation details remain proposals.
 
 **Configuration update:** Current storage configuration is consolidated under `app.resume.storage`; see [the storage foundation](resume-storage-foundation.md) for implemented settings and limitations. The historical configuration inventory below reflects the state when this design was written.
 
-**Tombstone proposal:** [Storage operation and destination-key tombstone design](storage-tombstone-design.md) proposes permanent registries and a V8 migration strategy for review; it does not amend ADR-009 or establish an implemented guarantee.
+**Tombstone design:** [Storage operation and destination-key tombstone design](storage-tombstone-design.md) proposes permanent registries and a V8 migration strategy, and records the decisions adopted in ADR-009. It does not establish an implemented guarantee.
 
-**Decision review:** The [C2A-R3 review](storage-tombstone-design.md#c2a-r3--architecture-decision-review) proposes global-authority, lost-response, and lease/publication semantics. In particular, its treatment of a lock-protected commit crossing lease expiry requires approval and clarifies an ambiguity in this historical proposal; ADR-009 remains authoritative.
+**Decision update:** [ADR-009](adr/009-storage-operation-reliability.md) now settles per-environment authority, instance-local staging, lost-response recovery and lock-protected publication. The [C2A-R3 review](storage-tombstone-design.md#c2a-r3--architecture-decision-review) records the decisions and remaining implementation approvals; none is implemented or validated by this document.
 
 ## 1. Executive summary
 
-Use PostgreSQL to permanently reserve a globally unique operation ID and to select at most one exact S3 object version as the published result. Keep a separate durable record for each physical S3 attempt, with a different server-generated key per attempt. Stream into private, bounded disk staging, calculate SHA-256 over observed bytes, and upload only after validation with an accurate length and replayable body.
+Use each environment's PostgreSQL authority to permanently reserve an operation ID unique within that environment and to select at most one exact S3 object version as the published result. Cross-environment uniqueness is not guaranteed. Keep a separate durable record for each physical S3 attempt, with a different server-generated key per attempt. Stream into private, bounded disk staging, calculate SHA-256 over observed bytes, and upload only after validation with an accurate length and replayable body.
 
 There is no atomic transaction spanning PostgreSQL and S3. A lease or database fencing token cannot cancel an S3 request already in flight. A timed-out request can complete after its worker loses the lease. Therefore the design guarantees **at most one logically published result per operation**, not one physical S3 object. An unselected or late object remains private, is never served or parsed, and requires version-specific orphan reconciliation and cleanup. Database unavailability means no new writes, copies, publication, or authorization decisions.
 
@@ -51,7 +51,7 @@ flowchart LR
     A --> M[Future fail-closed scanner workflow]
 ```
 
-**Recommendation:** a dedicated orchestration service creates an owner-scoped reservation *before* calling the existing storage methods. The S3 adapter resolves that reservation by globally unique operation ID and requires the appropriate type/state; it must not create ownerless operations. The read/metadata/delete entry points also require an upstream authorized workflow or trusted worker. Background recovery uses the persisted owner and an explicitly authorized worker identity. Define and test transaction boundaries so self-invocation cannot bypass them.
+**Recommendation:** a dedicated orchestration service creates an owner-scoped reservation *before* calling the existing storage methods. The S3 adapter resolves that reservation by operation ID in its environment and requires the appropriate type/state; it must not create ownerless operations. The read/metadata/delete entry points also require an upstream authorized workflow or trusted worker. Background recovery uses the persisted owner and an explicitly authorized worker identity. Define and test transaction boundaries so self-invocation cannot bypass them.
 
 The orchestration/adapter split must avoid an uncommitted reservation being invisible to a separate transaction: commit reservation and attempt records before external I/O. Perform database claims and completion in short transactions, never hold a row lock while streaming or waiting on S3. The adapter returns only the DB-selected committed exact identity. A failure to commit means an uncertain outcome, not success.
 
@@ -59,10 +59,10 @@ The orchestration/adapter split must avoid an uncommitted reservation being invi
 
 **Recommendation:** use `storage_operations` for the logical operation and `storage_operation_attempts` for physical attempts. A single table cannot safely represent late requests and multiple keys/versions without losing recovery evidence.
 
-- `operation_id` is the permanent global primary key across both upload and promotion. `owner_id` is derived from JWT by the owner-scoped orchestrator and is never accepted from a public request body. Store an immutable request fingerprint over type and canonical intent fields: owner, resume/workflow reference if applicable, format, expected checksum, and, for promotion, exact source identity. Compare individual authoritative fields as well; do not make a client-supplied digest the sole authorization or identity proof.
+- `operation_id` is permanently unique within the environment across both upload and promotion, not across environments. `owner_id` is derived from JWT by the owner-scoped orchestrator and is never accepted from a public request body. Store an immutable request fingerprint over type and canonical intent fields: owner, resume/workflow reference if applicable, format, expected checksum, and, for promotion, exact source identity. Compare individual authoritative fields as well; do not make a client-supplied digest the sole authorization or identity proof.
 - Insert the reservation with a unique constraint inside a short transaction. On conflict, query **by ID and owner**; a foreign owner receives the same not-found response as an absent resource, with no existence disclosure. Matching owner but different type or immutable parameters is a conflict, not a retry. The current write contract reports an already completed duplicate as `OBJECT_ALREADY_EXISTS`; `findQuarantine`/`findVerified` allow an authorized caller to retrieve the committed result. Close duplicate request streams.
 - A same-owner concurrent duplicate observes the active claim and must not start another attempt. The orchestration layer may return a pending/conflict response; map internal temporary unavailability to an existing code without inventing a public contract. Retrying after a safe pre-S3 failure uses the **same operation ID** and matching intent; it may require the caller to resend bytes.
-- Claim with a short `SELECT ... FOR UPDATE`, increment a monotonically increasing fencing generation, persist a random lease token and expiry based on database time, and commit. Create an attempt row with a new UUID and a unique generated key before issuing a request. Extend a live lease conditionally. A conditional completion transaction must match operation ID, current token, generation, allowed state, and selected attempt. Lease expiry prevents a stale worker from committing but does not stop its remote request.
+- Claim with a short `SELECT ... FOR UPDATE`, increment a monotonically increasing fencing generation, persist a random lease token and expiry based on database time, and commit. Create an attempt row with a new UUID and a unique generated key before issuing a request. Extend a live lease conditionally. Publication checks the state, token, generation, eligible attempt and fresh database time after acquiring the row lock and again in the final conditional mutation. That live mutation authorizes publication only if the transaction commits; the lock is held continuously through commit, which may occur after lease expiry. A worker acquiring the lock after expiry cannot authorize publication. Expiry does not stop its remote request. See the [decision review](storage-tombstone-design.md#3--lease-expiry-and-publication-linearization).
 - `expires_at` is an intake/retry deadline, not a reservation deletion time. After expiry, reject new attempts; reconcile known/in-flight attempts and clean up before terminal `EXPIRED`. If an attempt was selected before expiry, complete the recorded recovery decision under the lock. Preserve operation IDs after failure, expiry, or object deletion using retained rows or a durable tombstone; do not reuse them.
 - An upload starts with format and optional expected checksum; its observed length and digest become immutable when staging succeeds. A promotion binds the exact authorized, scan-approved source bucket/key/version and associated digest/length. Reject source substitution or a different promotion intent on duplicate IDs.
 - `COMPLETED` means a result was selected and committed, **not** scanned, parsed, active, or downloadable. Access requires a separate fail-closed workflow and owner authorization. Retain the completed record after temporary deletion; track physical availability/deletion separately so audit history does not pretend the object still exists.
@@ -100,6 +100,7 @@ sequenceDiagram
     C->>O: operation ID, format, stream, optional checksum
     O->>DB: reserve owner and immutable intent; commit
     O->>DB: claim lease, create unique attempt key; commit
+    O->>DB: reserve instance-local staging capacity; commit
     O->>T: stream, count limit+1, SHA-256, close input
     T-->>O: known size and digest or failure
     O->>DB: persist trusted staged facts and sending attempt; commit
@@ -165,9 +166,19 @@ Use a configurable application-owned directory **outside** web roots and shared/
 
 Stream in small fixed buffers, count actual bytes, reject at byte 10,485,761, calculate SHA-256 as bytes are written, close the input and staged output, then validate expected checksum and nonzero length before PUT. Do not trust `Content-Length` or buffer the whole file in heap. Document and enforce file durability/flush assumptions separately: after process or host failure the caller may need to resend input, and ephemeral local staging is not a durable queue.
 
-Acquire a bounded concurrency permit **and** reserve disk capacity before writing. Limits apply across threads; on shared/multi-process volumes use a cross-process quota/coordinator or per-instance isolated volume and quota, not an in-process semaphore alone. Monitor total quota, free space, inode/file count and cleanup backlog; reserve a safety margin and fail with a safe storage error before exhausting the disk. Enforce request/body limits at the edge as defense in depth, never instead of observed-byte counting.
+Use a private **instance-local** volume, never a filesystem shared between application instances. Its durable identity is `(environment ID, instance ID, volume ID)`; provision and verify the binding so a replacement instance or reused mount cannot masquerade as an old volume. Every process that can access one volume must participate in the same authority and capacity protocol. Identity issuance, mount attestation and exclusive ownership enforcement require infrastructure/security review.
 
-Delete staging on success, validation failure and cancellation in `finally`; capture cleanup failure without replacing the primary error and alert/retry. Store only opaque attempt association, not raw content or filenames, in logs. A startup/periodic janitor scans only its dedicated directory, validates file identity and ownership without following links, and consults durable attempt/lease state before deleting abandoned files. Coordinate multiple instances and node-local paths; do not delete active files merely because they are old. Crashes between file creation and ledger update require a conservative grace period and scoped orphan scan. OS deletion is not guaranteed secure erasure on SSDs, snapshots, or backups: use encrypted ephemeral storage with controlled keys and retention, and avoid backing up staging.
+Before any file is created, atomically reserve one staging slot and enough bytes for the configured maximum document size in the environment database. Serialize admissions per instance, counting all unreleased reservations across its volumes, including expired and cleanup-pending ones, and reject if admitting one would exceed the configured 5 GiB or three operations in aggregate. Additionally respect the actual capacity and recovery state of each volume. This is a conservative full-size reservation, not a reservation based on `Content-Length`. Bind it to the authenticated owner, operation ID, instance and volume IDs, operation fencing generation and an unguessable reservation token. File contents never enter the database. Database unavailability or an uncertain reservation commit fails closed; resolve durable state before writing. Monitor actual free space, inode/file count and cleanup backlog, and reject when safety margins cannot be met. Edge request limits do not replace observed-byte counting.
+
+Renew the two-minute initial operation lease before expiry only while legitimately active, using a short conditional transaction matching owner/operation, instance, volume, token and current generation with fresh database time after any lock wait. A failed or uncertain renewal stops the worker from starting further staging work and publication; close streams and attempt safe cleanup outside the transaction. Neither the expiry nor the failed renewal proves an already running write has stopped. A stale token or generation cannot renew, modify or release a newer reservation. A successor gets a distinct fenced claim and must not overwrite or reuse the old file or its capacity while the old writer could still run. The renewal interval and concrete shutdown/fencing mechanism remain to be approved.
+
+On normal success, failure or cancellation, stop and close all readers and writers, delete the private file outside any database transaction, and confirm the disk space is no longer held, including by open handles or unlinked files. Only then conditionally release that exact reservation in a short transaction. On cleanup failure or unknown commit outcome, keep capacity charged, alert and retry reconciliation; do not replace the primary error. A conditional release of an older reservation cannot release any successor's reservation.
+
+At startup or restart, keep admission closed for the instance until the coordinator has exclusive control and has established that all prior writers are terminated or otherwise physically unable to write, independently of database lease expiry. Reconcile durable reservations with a no-follow, identity-checked scan of each actual dedicated volume, including files created before a crash was recorded. Preserve reservations for live or uncertain writers, files that cannot be safely identified or deleted, and deletion whose freed space cannot be confirmed. Remove abandoned files only after physical writer exclusion and durable state establish eligibility; then confirm actual disk release and perform a fenced conditional release. Orphan files without a matching reservation must be safely accounted for or keep affected instance admission blocked until resolved; a scan or age alone is not proof of safety. If a volume is lost, inaccessible, or its identity is uncertain, fail closed until an infrastructure-reviewed procedure establishes that it cannot still be written and resolves its reservations and accounting. Do not rely on a finite grace period as proof of writer termination.
+
+Recovery must not impersonate an expired worker. An authorized janitor acquires its own durable, fenced cleanup claim for the exact old reservation, records the old reservation identity and generation, and after physical cleanup conditionally releases only that still-matching reservation under its current cleanup claim. A concurrent successor's reservation remains separate and charged. If cleanup ownership or the release commit is uncertain, reread authoritative state and continue conservatively; the detailed claim schema and privilege boundary require review.
+
+No filesystem or S3 I/O occurs while a database transaction is open. If a crash or database outage interrupts cleanup, preserve conservative accounting and reconcile before re-admission. Store only opaque associations, not contents or client filenames, in logs. OS deletion is not guaranteed secure erasure on SSDs, snapshots, or backups: use encrypted ephemeral storage with controlled keys and retention, and avoid backing up staging.
 
 ## 11. IAM recommendations
 
@@ -192,7 +203,7 @@ Use workload roles and separate quarantine writer, scanner/reader, promotion wri
 |---|---|---|---|---|
 | PUT succeeds, DB commit fails | Attempt is sending/uncertain; object may exist | No same-key blind retry | Reconcile attempt, verify exact version, fenced commit or orphan it | If DB cannot recover, evidence is ambiguous, or deadline exceeded |
 | PUT response lost | Sending attempt; caller sees unavailable | Old request may still complete | Inspect key; if unresolved isolate key, use new attempt only under ledger control; keep watching | If safe evidence/cleanup cannot be established |
-| Crash during staging | Lease expires; partial private file may remain | Safe to resend after fencing; no S3 effect if send not begun | Janitor checks lease/ownership and removes abandoned file; retry with new attempt | If permissions or cleanup repeatedly fail |
+| Crash during staging | Partial private file and charged reservation may remain | Retry only with separately admitted capacity; expiry does not prove the old writer stopped | Prove writer exclusion, reconcile the local volume, delete safely and confirm freed space before fenced release | If writer state, volume identity, permissions or cleanup cannot be resolved |
 | Crash during upload | Attempt marked sending; remote effect unknown | Never assume no effect | Reconcile or isolate old key; monitor late versions | If version identity or writer exclusivity is uncertain |
 | Concurrent duplicate operation ID | Unique reservation and one live claim | No second active same-intent attempt | Owner-scoped conflict/pending; later use `find*`; foreign owner gets not-found | No, unless stuck |
 | Copy succeeds, DB update fails | Promotion attempt uncertain; verified object may exist | No same-key blind copy retry | Exact candidate verification and fenced commit, or orphan cleanup | If ambiguous or cleanup permissions unavailable |
@@ -206,13 +217,13 @@ Use workload roles and separate quarantine writer, scanner/reader, promotion wri
 
 ## 13. Future migration proposal
 
-The current latest migration is V7; a future migration would normally be V8, subject to rechecking the repository before implementation. This is a **schema proposal**, not SQL to execute.
+V8 now creates the operation and attempt tables. The historical schema below is a design sketch, not the authoritative V8 definition or SQL to execute. Any later migration must leave V8 unchanged and reconcile the actual schema with the approved tombstone and reservation design.
 
 ### `storage_operations`
 
 | Column | PostgreSQL type | Rule |
 |---|---|---|
-| `operation_id` | `uuid` | Primary key, globally unique across types, never reused. |
+| `operation_id` | `uuid` | Primary key, unique across types within the environment, never reused there. |
 | `owner_id` | `uuid` | Not null; FK to `identity_users(id)` with `ON DELETE RESTRICT` pending privacy/retention design. |
 | `operation_type` | `varchar(16)` | Not null; check `UPLOAD` or `PROMOTION`. |
 | `status` | `varchar(32)` | Not null; check values in section 5. |
@@ -257,7 +268,7 @@ For `resume_versions`, add a future exact storage bucket and version ID, or an i
 |---|---|
 | Unit / controlled fake S3 client | Count limit, limit+1, empty input, checksum mismatch, partial reads/close failures, bounded staging cleanup; exact request IDs/version and source encoding; failure-code mapping; missing/`null` versions; duplicate and ambiguous response handling; no payload/secret leakage. Inject crashes and delayed stale successes. |
 | H2 | Fast binding, service wiring, common state and owner checks. Not proof of PostgreSQL locking, indexes or SQL behavior. |
-| Real PostgreSQL integration | Atomic global reservation; concurrent duplicate requests and promotion; row locks, lease expiry/fencing, unique selected winner, commit failure, restart recovery, operation-ID non-reuse and constraint enforcement. Use dedicated isolated test databases; do not claim these passed without running them. |
+| Real PostgreSQL integration | Atomic environment-scoped reservation; concurrent duplicate requests and promotion; row locks, lease expiry/fencing, unique selected winner, commit failure, restart recovery, operation-ID non-reuse and constraint enforcement. Use dedicated isolated test databases; do not claim these passed without running them. |
 | S3 emulator | Exercise adapter serialization, exact version reads, metadata, copy and deletion, staging, restart and reconciliation where supported. Verify emulator feature gaps and do not infer real AWS IAM, retry, versioning or conditional semantics. |
 | Authorized real AWS contract tests | Only with explicit separate approval and isolated disposable resources: verify versioning, checksum encoding, conditional writes, copy behavior, exact-version deletion, IAM, encryption, retry and lost-ack behavior. Never use real user documents. |
 
@@ -276,11 +287,11 @@ Across layers test disabled/mixed profile fail-closed behavior, stream closure, 
 
 ## 16. Open decisions and risks
 
-1. Approve permanent operation-ID tombstones versus account-deletion/privacy requirements and the identity/FK retention approach.
-2. Approve unique per-attempt keys and **logical** single publication with possible physical orphans; S3 and PostgreSQL cannot provide a cross-system exactly-once write.
+1. Approve account-deletion/privacy treatment, tombstone linkability and the identity/FK retention approach.
+2. Design reconciliation for unique per-attempt keys and the accepted **logical** single publication with possible physical orphans; S3 and PostgreSQL cannot provide a cross-system exactly-once write.
 3. Approve who is allowed to create operations, initiate retries, scan, promote, reconcile, delete quarantine and clean verified orphans, including whether distinct operation IDs may promote the same source.
 4. Define reservation expiry, lease and retry durations, scan validity, orphan watch/retention, cleanup escalation and acceptable storage costs. No finite waiting interval alone proves a remote request cannot still complete.
-5. Select private staging volume, Windows ACL and Linux deployment mechanisms, encryption/key management, capacity limits, crash cleanup, and operational owners.
+5. Approve instance/volume identity, physical writer exclusion, Windows ACL and Linux deployment mechanisms, encryption/key management, free-space margins, crash cleanup implementation, and operational owners.
 6. Decide production disabled-mode policy, configuration migration/deprecation and required startup diagnostics.
 7. Review actual IAM policy and effective attachment, bucket/versioning/encryption/TLS settings and SDK/AWS behavior through separately authorized investigation.
 8. Decide the future `ResumeVersion` exact-identity representation and lifecycle transitions; scan result persistence and revocation must bind to an exact version.

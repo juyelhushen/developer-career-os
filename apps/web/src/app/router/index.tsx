@@ -16,6 +16,7 @@ import { CareerProfilePage } from '@/features/career-profile/CareerProfilePage'
 import { ApplicationsPage } from '@/features/applications/ApplicationsPage'
 import { ApplicationDetailPage } from '@/features/applications/ApplicationDetailPage'
 import { UpcomingInterviewsPage } from '@/features/applications/UpcomingInterviewsPage'
+import { ResumeLibraryPage } from '@/features/resumes/ResumeLibraryPage'
 import { AuthLayout } from '@/features/auth/components/AuthLayout'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { loginDestination } from '@/features/auth/utils/destination'
@@ -184,6 +185,7 @@ export function AppRouter() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/profile" element={<CareerProfilePage />} />
           <Route path="/applications" element={<ApplicationsPage />} />
+          <Route path="/resumes" element={<ResumeLibraryPage />} />
           <Route
             path="/applications/upcoming-interviews"
             element={<UpcomingInterviewsPage />}
@@ -195,7 +197,10 @@ export function AppRouter() {
           {navigation
             .slice(1)
             .filter(
-              ({ path }) => path !== '/profile' && path !== '/applications',
+              ({ path }) =>
+                path !== '/profile' &&
+                path !== '/applications' &&
+                path !== '/resumes',
             )
             .map(({ path }) => (
               <Route

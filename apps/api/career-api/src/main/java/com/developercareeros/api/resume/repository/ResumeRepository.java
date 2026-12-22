@@ -14,6 +14,7 @@ public interface ResumeRepository extends Repository<Resume, UUID> {
     void flush();
     Optional<Resume> findByIdAndUserId(UUID id, UUID userId);
     Page<Resume> findByUserIdAndArchivedAtIsNullOrderByUpdatedAtDescIdDesc(UUID userId, Pageable pageable);
+    Page<Resume> findByUserIdAndArchivedAtIsNotNullOrderByUpdatedAtDescIdDesc(UUID userId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Resume> findWithLockByIdAndUserId(UUID id, UUID userId);
