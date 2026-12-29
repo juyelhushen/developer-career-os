@@ -14,6 +14,11 @@ spring:
       idle-timeout: 600000
       max-lifetime: 1800000
 
+  servlet:
+    multipart:
+      max-file-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
+      max-request-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
+
   jpa:
     hibernate:
       ddl-auto: validate
@@ -42,6 +47,16 @@ management:
       show-details: never
 
 app:
+  documents:
+    upload:
+      max-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
+  resume:
+    storage:
+      root: ${DOCUMENT_STORAGE_ROOT:../../../storage}
+      max-file-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
+      orphan-grace-period: ${DOCUMENT_STORAGE_ORPHAN_GRACE_PERIOD:24h}
+      reconciliation-delay: ${DOCUMENT_STORAGE_RECONCILIATION_DELAY:1h}
+      reconciliation-enabled: ${DOCUMENT_STORAGE_RECONCILIATION_ENABLED:false}
   security:
     jwt:
       secret: ${JWT_SECRET}
