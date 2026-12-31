@@ -1,11 +1,8 @@
 package com.developercareeros.api.ai.resume;
 
 import com.developercareeros.api.ai.resume.model.ResumeEvaluationResult;
-import com.developercareeros.api.ai.resume.model.ResumeFeedbackResult;
-import com.developercareeros.api.ai.resume.nodes.ResumeEvaluationNode;
-import com.developercareeros.api.ai.resume.nodes.ResumeExtractionNode;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
-import com.developercareeros.api.ai.resume.nodes.ResumeFeedbackNode;
+import com.developercareeros.api.ai.resume.model.ResumeFeedbackResult;
 import com.developercareeros.api.identity.IdentityTestConfiguration;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphInput;
@@ -19,7 +16,6 @@ import org.springframework.test.context.ActiveProfiles;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,23 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ResumeAnalysisGraphTest {
 
     @Autowired
-    private ResumeExtractionNode resumeExtractionNode;
-
-    @Autowired
-    private ResumeEvaluationNode resumeEvaluationNode;
-
-    @Autowired
-    private ResumeFeedbackNode resumeFeedbackNode;
+    private CompiledGraph<ResumeAnalysisState> graph;
 
     @Test
-    void shouldExecuteResumeValidationGraph() throws Exception {
-
-        CompiledGraph<ResumeAnalysisState> graph =
-                new ResumeAnalysisGraph(
-                        resumeExtractionNode,
-                        resumeEvaluationNode,
-                        resumeFeedbackNode
-                ).resumeAnalysisGraph();
+    void shouldExecuteResumeAnalysisGraph() throws Exception {
 
         String resumeText = """
                 Java Developer
@@ -78,8 +61,8 @@ class ResumeAnalysisGraphTest {
         );
 
         assertEquals(
-                "READY",
-                finalState.<String>value("analysisStatus").orElseThrow()
+                ResumeAnalysisState.Status.COMPLETED,
+                finalState.analysisStatus().orElseThrow()
         );
 
         ResumeExtractionResult extractedInformation =

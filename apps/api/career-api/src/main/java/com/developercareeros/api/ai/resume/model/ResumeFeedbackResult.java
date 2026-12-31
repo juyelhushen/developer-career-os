@@ -8,6 +8,10 @@ public record ResumeFeedbackResult(
         String overallAssessment
 ) implements Serializable {
 
+    public ResumeFeedbackResult {
+        recommendations = recommendations == null ? List.of() : List.copyOf(recommendations);
+    }
+
     public record FeedbackItem(
             String section,
             String issue,
