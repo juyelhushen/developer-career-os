@@ -1,0 +1,59 @@
+package com.developercareeros.api.ai.resume;
+
+import com.developercareeros.api.ai.resume.nodes.ResumeExtractionNode;
+import lombok.RequiredArgsConstructor;
+import org.bsc.langgraph4j.CompiledGraph;
+import org.bsc.langgraph4j.GraphDefinition;
+import org.bsc.langgraph4j.GraphStateException;
+import org.bsc.langgraph4j.StateGraph;
+import org.bsc.langgraph4j.action.AsyncNodeAction;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.Map;
+
+@Configuration
+public class ResumeAnalysisGraph {
+
+    private final ResumeExtractionNode resumeExtractionNode;
+
+
+
+    public ResumeAnalysisGraph(ResumeExtractionNode resumeExtractionNode) {
+        this.resumeExtractionNode = resumeExtractionNode;
+    }
+
+    public CompiledGraph<ResumeAnalysisState> resumeAnalysisGraph() throws GraphStateException {
+        return new StateGraph<>(ResumeAnalysisState::new)
+
+                .addNode("resume_input", AsyncNodeAction.node_async(state -> {
+                    String resumeText = state.<String>value(ResumeAnalysisState.RESUME_TEXT)
+                            .orElse("");
+                    return Map.of("inputReceived", !resumeText.isBlank());
+                }))
+
+                .addNode("resume_validation", AsyncNodeAction.node_async(state -> {
+                    boolean inputReceived = state
+                            .<Boolean>value("inputReceived")
+                            .orElse(false);
+
+                    if (!inputReceived) {
+                        throw new IllegalArgumentException(
+                                "Resume text cannot be empty"
+                        );
+                    }
+
+                    return Map.of("analysisStatus", "READY");
+                }))
+
+                .addNode(
+                        "resume_extraction",
+                        AsyncNodeAction.node_async(resumeExtractionNode::execute)
+                )
+
+                .addEdge(GraphDefinition.START, "resume_input")
+                .addEdge("resume_input", "resume_validation")
+                .addEdge("resume_validation", "resume_extraction")
+                .addEdge("resume_extraction", GraphDefinition.END)
+                .compile();
+    }
+}

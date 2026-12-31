@@ -1,0 +1,85 @@
+package com.developercareeros.api.ai.resume;
+
+import com.developercareeros.api.ai.resume.nodes.ResumeExtractionNode;
+import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
+import com.developercareeros.api.identity.IdentityTestConfiguration;
+import org.bsc.langgraph4j.CompiledGraph;
+import org.bsc.langgraph4j.GraphInput;
+import org.bsc.langgraph4j.RunnableConfig;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Import(IdentityTestConfiguration.class)
+class ResumeAnalysisGraphTest {
+
+    @Autowired
+    private ResumeExtractionNode resumeExtractionNode;
+
+    @Test
+    void shouldExecuteResumeValidationGraph() throws Exception {
+
+        CompiledGraph<ResumeAnalysisState> graph =
+                new ResumeAnalysisGraph(resumeExtractionNode).resumeAnalysisGraph();
+
+        String resumeText = """
+                Java Developer
+                4 years of experience
+                Spring Boot, PostgreSQL, REST APIs
+                Work Experience:
+                Acme Corp, Java Developer, 2022-2025
+                Built REST APIs using Spring Boot and PostgreSQL.
+                """;
+
+        var result = graph.invokeSync(
+                GraphInput.args(Map.of(
+                        ResumeAnalysisState.RESUME_TEXT,
+                        resumeText
+                )),
+                RunnableConfig.empty()
+        );
+
+        assertTrue(result.isStateData());
+
+        ResumeAnalysisState finalState = result.asState();
+
+        assertEquals(
+                resumeText,
+                finalState.resumeText().orElseThrow()
+        );
+
+        assertTrue(
+                finalState.<Boolean>value("inputReceived").orElse(false)
+        );
+
+        assertEquals(
+                "READY",
+                finalState.<String>value("analysisStatus").orElseThrow()
+        );
+
+        ResumeExtractionResult extractedInformation =
+                finalState.extractedInformation().orElseThrow();
+        assertNotNull(extractedInformation);
+        assertFalse(extractedInformation.skills().isEmpty());
+        assertTrue(extractedInformation.skills().stream()
+                .anyMatch(skill -> skill.equalsIgnoreCase("Java")));
+        assertTrue(extractedInformation.skills().stream()
+                .anyMatch(skill -> skill.equalsIgnoreCase("Spring Boot")));
+        assertTrue(!extractedInformation.workExperience().isEmpty()
+                || !extractedInformation.projects().isEmpty());
+
+        System.out.println("Extracted resume information:");
+        System.out.println(extractedInformation);
+    }
+}

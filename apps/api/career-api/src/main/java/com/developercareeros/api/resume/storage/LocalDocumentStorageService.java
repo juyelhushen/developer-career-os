@@ -1,5 +1,6 @@
 package com.developercareeros.api.resume.storage;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -22,7 +23,9 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 @Service
+
 public class LocalDocumentStorageService implements DocumentStorageService {
+
     private static final String STORAGE_KEY_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final int COLLISION_RETRIES = 128;
     private static final Set<PosixFilePermission> PRIVATE_PERMISSIONS =
@@ -31,13 +34,14 @@ public class LocalDocumentStorageService implements DocumentStorageService {
     private final Path root;
     private final Supplier<UUID> keySupplier;
 
+    @Autowired
     public LocalDocumentStorageService(StorageProperties properties) {
         this(properties, UUID::randomUUID);
     }
 
     LocalDocumentStorageService(StorageProperties properties, Supplier<UUID> keySupplier) {
         this.keySupplier = keySupplier == null ? UUID::randomUUID : keySupplier;
-        Path configured = properties.getRoot().toAbsolutePath().normalize();
+        Path configured = properties.root().toAbsolutePath().normalize();
         try {
             if (Files.exists(configured, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(configured)) {
                 throw new StorageAccessException("Document storage root is unsafe.");

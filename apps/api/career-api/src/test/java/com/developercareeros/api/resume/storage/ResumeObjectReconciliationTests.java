@@ -6,6 +6,7 @@ import com.developercareeros.api.resume.repository.DocumentStorageObjectReposito
 import com.developercareeros.api.resume.repository.ResumeDocumentFileRepository;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -26,8 +27,7 @@ class ResumeObjectReconciliationTests {
         ResumeDocumentFileRepository documentFiles =
                 mock(ResumeDocumentFileRepository.class);
         DocumentStorageService storage = mock(DocumentStorageService.class);
-        StorageProperties properties = new StorageProperties();
-        properties.setOrphanGracePeriod(Duration.ofHours(24));
+        StorageProperties properties = storageProperties(Duration.ofHours(24));
 
         DocumentStorageObject orphan = mock(DocumentStorageObject.class);
         UUID orphanId = UUID.randomUUID();
@@ -62,8 +62,7 @@ class ResumeObjectReconciliationTests {
         ResumeDocumentFileRepository documentFiles =
                 mock(ResumeDocumentFileRepository.class);
         DocumentStorageService storage = mock(DocumentStorageService.class);
-        StorageProperties properties = new StorageProperties();
-        properties.setOrphanGracePeriod(Duration.ofHours(24));
+        StorageProperties properties = storageProperties(Duration.ofHours(24));
 
         DocumentStorageObject referenced = mock(DocumentStorageObject.class);
         UUID referencedId = UUID.randomUUID();
@@ -97,8 +96,7 @@ class ResumeObjectReconciliationTests {
         ResumeDocumentFileRepository documentFiles =
                 mock(ResumeDocumentFileRepository.class);
         DocumentStorageService storage = mock(DocumentStorageService.class);
-        StorageProperties properties = new StorageProperties();
-        properties.setOrphanGracePeriod(Duration.ofHours(24));
+        StorageProperties properties = storageProperties(Duration.ofHours(24));
         when(storageObjects.findReconciliationCandidates(
                 org.mockito.ArgumentMatchers.any(Instant.class),
                 org.mockito.ArgumentMatchers.eq(EnumSet.of(StorageObjectState.STAGED, StorageObjectState.AVAILABLE))
@@ -117,5 +115,14 @@ class ResumeObjectReconciliationTests {
 
         assertThat(first.deleted()).isGreaterThanOrEqualTo(0);
         assertThat(second.deleted()).isGreaterThanOrEqualTo(0);
+    }
+
+    private static StorageProperties storageProperties(Duration orphanGracePeriod) {
+        return new StorageProperties(false, null, StorageProperties.HARD_MAX_BYTES,
+                List.of(DocumentFormat.PDF, DocumentFormat.DOCX),
+                "quarantine/", "verified/", Path.of("storage"), orphanGracePeriod,
+                Duration.ofHours(1), false, null,
+                new StorageProperties.Staging(StorageProperties.MAX_STAGING_BYTES,
+                        StorageProperties.MAX_STAGING_OPERATIONS));
     }
 }

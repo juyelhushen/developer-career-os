@@ -1,6 +1,7 @@
 package com.developercareeros.api.resume.storage;
 
 import com.developercareeros.api.resume.service.ResumeUploadProperties;
+import com.developercareeros.api.resume.storage.persistence.StorageScannerProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -10,7 +11,11 @@ import org.springframework.beans.factory.InitializingBean;
 import org.springframework.util.unit.DataSize;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({StorageProperties.class, ResumeUploadProperties.class})
+@EnableConfigurationProperties({
+        StorageProperties.class,
+        ResumeUploadProperties.class,
+        StorageScannerProperties.class
+})
 @EnableScheduling
 public class ResumeStorageConfiguration {
     @Bean

@@ -69,6 +69,34 @@ class StorageScanEvidenceServiceTests {
     }
 
     @Test
+    void leaseAndSourceIdentityExposeTheScannerPersistenceContract() {
+        var attempt = lease();
+        var source = new StorageSourceIdentity(StorageProvider.S3, NAMESPACE,
+                attempt.destinationBucket(), attempt.destinationKey(), "object-version");
+
+        assertThat(attempt.providerCode()).isEqualTo(StorageProvider.S3.protocolCode());
+        assertThat(source.provider()).isEqualTo(StorageProvider.S3);
+        assertThat(source.providerNamespaceId()).isEqualTo(NAMESPACE);
+        assertThat(source.bucket()).isEqualTo(attempt.destinationBucket());
+        assertThat(source.key()).isEqualTo(attempt.destinationKey());
+        assertThat(source.versionId()).isEqualTo("object-version");
+    }
+
+    @Test
+    void rejectsMalformedLeaseAndSourceIdentity() {
+        assertThatThrownBy(() -> new StorageAttemptLease(null, UUID.randomUUID(), 1, UUID.randomUUID(),
+                Instant.now().plusSeconds(30), (short) 1, NAMESPACE, "quarantine", "attempts/object"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StorageAttemptLease(UUID.randomUUID(), UUID.randomUUID(), -1,
+                UUID.randomUUID(), Instant.now().plusSeconds(30), (short) 1, NAMESPACE,
+                "quarantine", "attempts/object"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StorageSourceIdentity(StorageProvider.S3, NAMESPACE,
+                "quarantine", "attempts/object", " NULL "))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void redactsObjectIdentityAndLeaseTokenFromDiagnosticStrings() {
         var attempt = lease();
         var command = command(StorageScanOutcome.CLEAN);

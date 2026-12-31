@@ -1,6 +1,5 @@
 package com.developercareeros.api.resume.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.developercareeros.api.resume.domain.DocumentStorageObject;
 import com.developercareeros.api.resume.domain.ResumeDocument;
 import com.developercareeros.api.resume.domain.ResumeDocumentFile;
@@ -21,6 +20,7 @@ import com.developercareeros.api.resume.repository.ResumeDocumentRepository;
 import com.developercareeros.api.resume.repository.ResumeExtractionRepository;
 import com.developercareeros.api.resume.storage.DocumentStorageService;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Optional;
 import java.util.UUID;

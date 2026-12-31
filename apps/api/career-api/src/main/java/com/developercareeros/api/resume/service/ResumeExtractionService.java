@@ -1,7 +1,5 @@
 package com.developercareeros.api.resume.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.developercareeros.api.common.exception.BusinessException;
 import com.developercareeros.api.common.exception.ResourceNotFoundException;
 import com.developercareeros.api.resume.domain.DocumentStorageObject;
@@ -33,6 +31,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.beans.factory.annotation.Autowired;
+import software.amazon.awssdk.thirdparty.jackson.core.JsonProcessingException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.UUID;
@@ -320,31 +320,19 @@ public class ResumeExtractionService {
     }
 
     private String writeJson(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Could not serialize extraction content.", exception);
-        }
+        return objectMapper.writeValueAsString(value);
     }
 
     private ResumeStructuredContent parseStructured(String json) {
         if (json == null || json.isBlank()) return null;
-        try {
-            return objectMapper.readValue(json, ResumeStructuredContent.class);
-        } catch (JsonProcessingException exception) {
-            return null;
-        }
+        return objectMapper.readValue(json, ResumeStructuredContent.class);
     }
 
     private List<ResumeTextSection> parseSections(String json) {
         if (json == null || json.isBlank()) return List.of();
-        try {
-            return List.of(objectMapper.readValue(
-                    json,
-                    ResumeTextSection[].class
-            ));
-        } catch (JsonProcessingException exception) {
-            return List.of();
-        }
+        return List.of(objectMapper.readValue(
+                json,
+                ResumeTextSection[].class
+        ));
     }
 }

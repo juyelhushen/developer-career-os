@@ -16,8 +16,8 @@ spring:
 
   servlet:
     multipart:
-      max-file-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
-      max-request-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
+      max-file-size: ${RESUME_MAX_UPLOAD_SIZE:10485760}
+      max-request-size: ${RESUME_MAX_UPLOAD_SIZE:10485760}
 
   jpa:
     hibernate:
@@ -31,6 +31,16 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: false
+
+  ai:
+    ollama:
+      base-url: ${AI_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${AI_MODEL:llama3.2}
+          temperature: 0.1
+      init:
+        pull-model-strategy: never
 
 springdoc:
   api-docs:
@@ -49,14 +59,19 @@ management:
 app:
   documents:
     upload:
-      max-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
+      max-size: ${RESUME_MAX_UPLOAD_SIZE:10485760}
   resume:
     storage:
-      root: ${DOCUMENT_STORAGE_ROOT:../../../storage}
-      max-file-size: ${RESUME_MAX_UPLOAD_SIZE:10MB}
+      root: ${DOCUMENT_STORAGE_ROOT:./storage}
+      max-file-size: ${RESUME_MAX_UPLOAD_SIZE:10485760}
       orphan-grace-period: ${DOCUMENT_STORAGE_ORPHAN_GRACE_PERIOD:24h}
       reconciliation-delay: ${DOCUMENT_STORAGE_RECONCILIATION_DELAY:1h}
       reconciliation-enabled: ${DOCUMENT_STORAGE_RECONCILIATION_ENABLED:false}
+  resume-scan:
+    enabled: ${STORAGE_SCANNER_ENABLED:false}
+    jdbc-url: ${STORAGE_SCANNER_JDBC_URL:""}
+    username: ${STORAGE_SCANNER_USERNAME:""}
+    password: ${STORAGE_SCANNER_PASSWORD:""}
   security:
     jwt:
       secret: ${JWT_SECRET}

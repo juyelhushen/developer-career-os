@@ -6,7 +6,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.io.ByteArrayInputStream;
@@ -132,15 +134,15 @@ class LocalDocumentStorageServiceTests {
     }
 
     private static StorageProperties properties(Path root) {
-        StorageProperties properties = new StorageProperties();
-        properties.setRoot(root);
-        return properties;
+        return new StorageProperties(false, null, StorageProperties.HARD_MAX_BYTES,
+                List.of(DocumentFormat.PDF, DocumentFormat.DOCX), "quarantine/", "verified/",
+                root, Duration.ofHours(24), Duration.ofHours(1), false, null,
+                new StorageProperties.Staging(StorageProperties.MAX_STAGING_BYTES,
+                        StorageProperties.MAX_STAGING_OPERATIONS));
     }
 
     private static LocalDocumentStorageService service(Path root) {
-        StorageProperties properties = new StorageProperties();
-        properties.setRoot(root);
-        return new LocalDocumentStorageService(properties);
+        return new LocalDocumentStorageService(properties(root));
     }
 
     private static String sha256(byte[] content) {

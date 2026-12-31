@@ -61,7 +61,7 @@ public class ResumeObjectReconciliationService {
             initialDelayString = "${app.resume.storage.reconciliation-delay:1h}"
     )
     public void scheduledReconciliation() {
-        if (!properties.isReconciliationEnabled()) return;
+        if (!properties.reconciliationEnabled()) return;
         reconcileOrphans(Instant.now());
     }
 
@@ -81,7 +81,7 @@ public class ResumeObjectReconciliationService {
 
     private int claimExpiredOrphansInTransaction(Instant now) {
         if (now == null) throw new IllegalArgumentException("Reconciliation time is required.");
-        Duration grace = properties.getOrphanGracePeriod();
+        Duration grace = properties.orphanGracePeriod();
         if (grace == null || grace.isNegative()) {
             throw new IllegalArgumentException("Orphan grace period must not be negative.");
         }
