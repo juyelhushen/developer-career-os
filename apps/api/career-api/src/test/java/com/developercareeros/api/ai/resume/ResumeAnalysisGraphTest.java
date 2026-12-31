@@ -1,9 +1,11 @@
 package com.developercareeros.api.ai.resume;
 
 import com.developercareeros.api.ai.resume.model.ResumeEvaluationResult;
+import com.developercareeros.api.ai.resume.model.ResumeFeedbackResult;
 import com.developercareeros.api.ai.resume.nodes.ResumeEvaluationNode;
 import com.developercareeros.api.ai.resume.nodes.ResumeExtractionNode;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
+import com.developercareeros.api.ai.resume.nodes.ResumeFeedbackNode;
 import com.developercareeros.api.identity.IdentityTestConfiguration;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphInput;
@@ -32,13 +34,17 @@ class ResumeAnalysisGraphTest {
     @Autowired
     private ResumeEvaluationNode resumeEvaluationNode;
 
+    @Autowired
+    private ResumeFeedbackNode resumeFeedbackNode;
+
     @Test
     void shouldExecuteResumeValidationGraph() throws Exception {
 
         CompiledGraph<ResumeAnalysisState> graph =
                 new ResumeAnalysisGraph(
                         resumeExtractionNode,
-                        resumeEvaluationNode
+                        resumeEvaluationNode,
+                        resumeFeedbackNode
                 ).resumeAnalysisGraph();
 
         String resumeText = """
@@ -110,5 +116,14 @@ class ResumeAnalysisGraphTest {
 
         System.out.println("Resume evaluation:");
         System.out.println(evaluation);
+
+        ResumeFeedbackResult feedback =
+                finalState.feedback().orElseThrow();
+
+        assertNotNull(feedback);
+        assertNotNull(feedback.recommendations());
+
+        System.out.println("Resume feedback:");
+        System.out.println(feedback);
     }
 }

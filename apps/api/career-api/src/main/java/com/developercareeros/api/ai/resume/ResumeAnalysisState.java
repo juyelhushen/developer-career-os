@@ -2,6 +2,7 @@ package com.developercareeros.api.ai.resume;
 
 import com.developercareeros.api.ai.resume.model.ResumeEvaluationResult;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
+import com.developercareeros.api.ai.resume.model.ResumeFeedbackResult;
 import lombok.Data;
 import org.bsc.langgraph4j.state.AgentState;
 
@@ -37,7 +38,7 @@ public class ResumeAnalysisState extends AgentState {
         return value(EVALUATION);
     }
 
-    public Optional<Map<String, Object>> feedback() {
+    public Optional<ResumeFeedbackResult> feedback() {
         return value(FEEDBACK);
     }
 

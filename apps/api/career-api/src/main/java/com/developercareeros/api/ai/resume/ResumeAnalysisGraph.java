@@ -2,6 +2,7 @@ package com.developercareeros.api.ai.resume;
 
 import com.developercareeros.api.ai.resume.nodes.ResumeEvaluationNode;
 import com.developercareeros.api.ai.resume.nodes.ResumeExtractionNode;
+import com.developercareeros.api.ai.resume.nodes.ResumeFeedbackNode;
 import lombok.RequiredArgsConstructor;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphDefinition;
@@ -17,13 +18,16 @@ public class ResumeAnalysisGraph {
 
     private final ResumeExtractionNode resumeExtractionNode;
     private final ResumeEvaluationNode resumeEvaluationNode;
+    private final ResumeFeedbackNode resumeFeedbackNode;
 
     public ResumeAnalysisGraph(
             ResumeExtractionNode resumeExtractionNode,
-            ResumeEvaluationNode resumeEvaluationNode
+            ResumeEvaluationNode resumeEvaluationNode,
+            ResumeFeedbackNode resumeFeedbackNode
             ) {
         this.resumeExtractionNode = resumeExtractionNode;
         this.resumeEvaluationNode = resumeEvaluationNode;
+        this.resumeFeedbackNode = resumeFeedbackNode;
     }
 
     public CompiledGraph<ResumeAnalysisState> resumeAnalysisGraph() throws GraphStateException {
@@ -57,12 +61,16 @@ public class ResumeAnalysisGraph {
                         "resume_evaluation",
                         AsyncNodeAction.node_async(resumeEvaluationNode::execute)
                 )
+                .addNode("resume_feedback",
+                        AsyncNodeAction.node_async(resumeFeedbackNode::execute)
+                )
 
                 .addEdge(GraphDefinition.START, "resume_input")
                 .addEdge("resume_input", "resume_validation")
                 .addEdge("resume_validation", "resume_extraction")
                 .addEdge("resume_extraction", "resume_evaluation")
-                .addEdge("resume_evaluation", GraphDefinition.END)
+                .addEdge("resume_evaluation", "resume_feedback")
+                .addEdge("resume_feedback", GraphDefinition.END)
                 .compile();
     }
 }
