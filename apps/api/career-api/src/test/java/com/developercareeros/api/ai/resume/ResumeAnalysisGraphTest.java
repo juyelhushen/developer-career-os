@@ -1,5 +1,7 @@
 package com.developercareeros.api.ai.resume;
 
+import com.developercareeros.api.ai.resume.model.ResumeEvaluationResult;
+import com.developercareeros.api.ai.resume.nodes.ResumeEvaluationNode;
 import com.developercareeros.api.ai.resume.nodes.ResumeExtractionNode;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
 import com.developercareeros.api.identity.IdentityTestConfiguration;
@@ -27,11 +29,17 @@ class ResumeAnalysisGraphTest {
     @Autowired
     private ResumeExtractionNode resumeExtractionNode;
 
+    @Autowired
+    private ResumeEvaluationNode resumeEvaluationNode;
+
     @Test
     void shouldExecuteResumeValidationGraph() throws Exception {
 
         CompiledGraph<ResumeAnalysisState> graph =
-                new ResumeAnalysisGraph(resumeExtractionNode).resumeAnalysisGraph();
+                new ResumeAnalysisGraph(
+                        resumeExtractionNode,
+                        resumeEvaluationNode
+                ).resumeAnalysisGraph();
 
         String resumeText = """
                 Java Developer
@@ -89,5 +97,18 @@ class ResumeAnalysisGraphTest {
                         && !extractedInformation.professionalSummary().isBlank()),
                 "AI should extract at least one meaningful resume section"
         );
+
+        ResumeEvaluationResult evaluation =
+                finalState.evaluation().orElseThrow();
+
+        assertNotNull(evaluation);
+        assertNotNull(evaluation.skillEvidence());
+        assertNotNull(evaluation.strengths());
+        assertNotNull(evaluation.missingInformation());
+        assertNotNull(evaluation.improvementAreas());
+        assertNotNull(evaluation.factualWarnings());
+
+        System.out.println("Resume evaluation:");
+        System.out.println(evaluation);
     }
 }
