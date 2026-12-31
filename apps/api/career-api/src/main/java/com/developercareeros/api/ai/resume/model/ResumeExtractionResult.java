@@ -1,6 +1,5 @@
 package com.developercareeros.api.ai.resume.model;
 
-import com.developercareeros.api.resume.dto.ResumeCertification;
 
 import java.io.Serializable;
 import java.util.List;
@@ -11,8 +10,18 @@ public record ResumeExtractionResult(
         List<WorkExperience> workExperience,
         List<Project> projects,
         List<Education> education,
-        List<ResumeCertification> certifications
+        List<Certification> certifications
 ) implements Serializable {
+
+    public ResumeExtractionResult {
+        skills = skills == null ? List.of() : List.copyOf(skills);
+        workExperience = workExperience == null
+                ? List.of() : List.copyOf(workExperience);
+        projects = projects == null ? List.of() : List.copyOf(projects);
+        education = education == null ? List.of() : List.copyOf(education);
+        certifications = certifications == null
+                ? List.of() : List.copyOf(certifications);
+    }
 
     public record WorkExperience(
             String company,
@@ -20,28 +29,29 @@ public record ResumeExtractionResult(
             String startDate,
             String endDate,
             String description
-    ) implements Serializable {
-    }
+    ) implements Serializable {}
 
     public record Project(
             String name,
             String description,
             List<String> technologies
     ) implements Serializable {
+
+        public Project {
+            technologies = technologies == null
+                    ? List.of() : List.copyOf(technologies);
+        }
     }
 
     public record Education(
             String institution,
             String degree,
             String graduationYear
-    ) implements Serializable {
-    }
+    ) implements Serializable {}
 
     public record Certification(
             String name,
             String issuingOrganization,
             String issueDate
-    ) implements Serializable {
-    }
-
+    ) implements Serializable {}
 }
