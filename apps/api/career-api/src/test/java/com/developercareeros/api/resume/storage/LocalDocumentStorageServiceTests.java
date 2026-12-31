@@ -1,5 +1,6 @@
 package com.developercareeros.api.resume.storage;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -50,9 +51,8 @@ class LocalDocumentStorageServiceTests {
     void mapsFilesystemFailuresWithoutReturningPathDetails() throws Exception {
         Path rootAsFile = tempDir.resolve("not-a-directory");
         Files.writeString(rootAsFile, "file");
-        var service = service(rootAsFile);
 
-        assertThatThrownBy(() -> service.store(new byte[]{1}))
+        assertThatThrownBy(() -> service(rootAsFile))
                 .isInstanceOf(StorageAccessException.class)
                 .hasMessage("Document storage is unavailable.");
     }
@@ -104,17 +104,31 @@ class LocalDocumentStorageServiceTests {
     }
 
     @Test
-    void rejectsSymlinkTargetsAndMissingObjects() throws Exception {
+    void rejectsSymlinkTargetsWhenSupported() throws Exception {
         Path root = tempDir.resolve("objects");
         var service = service(root);
         String key = UUID.randomUUID().toString();
         Path outside = tempDir.resolve("outside");
         Files.write(outside, new byte[]{7});
-        Files.createSymbolicLink(root.resolve(key), outside);
+        try {
+            Files.createSymbolicLink(root.resolve(key), outside);
+        } catch (IOException | UnsupportedOperationException | SecurityException exception) {
+            Assumptions.assumeTrue(false, "Symbolic links are not supported: " + exception.getMessage());
+        }
 
         assertThatThrownBy(() -> service.retrieve(key))
                 .isInstanceOf(StorageAccessException.class)
                 .hasMessageContaining("unsafe");
+    }
+
+    @Test
+    void reportsMissingObjectsIndependentlyOfSymlinkSupport() {
+        var service = service(tempDir.resolve("objects"));
+        String key = UUID.randomUUID().toString();
+
+        assertThatThrownBy(() -> service.retrieve(key))
+                .isInstanceOf(StorageAccessException.class)
+                .hasMessage("Stored document could not be found.");
     }
 
     @Test

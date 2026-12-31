@@ -45,8 +45,33 @@ class ResumeStructuredExtractorTests {
     void leavesMissingStructuredFieldsAsNullOrEmpty() {
         ResumeStructuredContent content = extractor.extract("Plain text with no headings.");
 
+        assertMissingFields(content);
+    }
+
+    @Test
+    void extractsSummaryFromIdentifiableProfileSection() {
+        ResumeStructuredContent content = extractor.extract("""
+                Jane Developer
+
+                Profile
+                Backend engineer with Java experience.
+                """);
+
+        assertThat(content.professionalSummary())
+                .isEqualTo("Backend engineer with Java experience.");
+    }
+
+    @Test
+    void treatsNullAndEmptyInputAsMissingStructuredContent() {
+        assertMissingFields(extractor.extract(null));
+        assertMissingFields(extractor.extract(""));
+    }
+
+    private static void assertMissingFields(ResumeStructuredContent content) {
         assertThat(content.personal()).isNotNull();
+        assertThat(content.personal().name()).isNull();
         assertThat(content.personal().email()).isNull();
+        assertThat(content.personal().phone()).isNull();
         assertThat(content.professionalSummary()).isNull();
         assertThat(content.skills()).isEmpty();
         assertThat(content.workExperience()).isEmpty();

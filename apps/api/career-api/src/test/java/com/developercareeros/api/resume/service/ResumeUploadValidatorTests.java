@@ -7,7 +7,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -59,19 +64,9 @@ class ResumeUploadValidatorTests {
 
     @Test
     void rejectsDuplicateRequiredDocxEntries() throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            for (int index = 0; index < 2; index++) {
-                zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
-                zip.write("<Types/>".getBytes());
-                zip.closeEntry();
-            }
-            zip.putNextEntry(new ZipEntry("word/document.xml"));
-            zip.write("<document/>".getBytes());
-            zip.closeEntry();
-        }
-        assertThatThrownBy(() -> validator.validate("resume.docx", bytes.toByteArray()))
-                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.validate("resume.docx", duplicateEntryZipBytes()))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("INVALID_RESUME_CONTENT"));
     }
 
     @Test
@@ -180,6 +175,103 @@ class ResumeUploadValidatorTests {
             zip.closeEntry();
         }
         return bytes.toByteArray();
+    }
+
+    private static byte[] duplicateEntryZipBytes() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        List<ZipFixtureEntry> entries = new ArrayList<>();
+        try (DataOutputStream zip = new DataOutputStream(bytes)) {
+            addStoredEntry(zip, entries, "[Content_Types].xml", "<Types/>");
+            addStoredEntry(zip, entries, "[Content_Types].xml", "<Types/>");
+            int centralDirectoryOffset = bytes.size();
+            for (ZipFixtureEntry entry : entries) {
+                writeCentralDirectoryEntry(zip, entry);
+            }
+            int centralDirectorySize = bytes.size() - centralDirectoryOffset;
+            writeLittleEndianInt(zip, 0x06054b50);
+            writeLittleEndianShort(zip, 0);
+            writeLittleEndianShort(zip, 0);
+            writeLittleEndianShort(zip, entries.size());
+            writeLittleEndianShort(zip, entries.size());
+            writeLittleEndianInt(zip, centralDirectorySize);
+            writeLittleEndianInt(zip, centralDirectoryOffset);
+            writeLittleEndianShort(zip, 0);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void addStoredEntry(
+            DataOutputStream zip,
+            List<ZipFixtureEntry> entries,
+            String name,
+            String content
+    ) throws IOException {
+        byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+        byte[] contentBytes = content.getBytes(StandardCharsets.UTF_8);
+        CRC32 crc = new CRC32();
+        crc.update(contentBytes);
+        int offset = entries.stream().mapToInt(ZipFixtureEntry::recordSize).sum();
+        ZipFixtureEntry entry = new ZipFixtureEntry(
+                nameBytes, contentBytes, crc.getValue(), offset
+        );
+        writeLittleEndianInt(zip, 0x04034b50);
+        writeLittleEndianShort(zip, 20);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianShort(zip, ZipEntry.STORED);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianInt(zip, entry.crc());
+        writeLittleEndianInt(zip, contentBytes.length);
+        writeLittleEndianInt(zip, contentBytes.length);
+        writeLittleEndianShort(zip, nameBytes.length);
+        writeLittleEndianShort(zip, 0);
+        zip.write(nameBytes);
+        zip.write(contentBytes);
+        entries.add(entry);
+    }
+
+    private static void writeCentralDirectoryEntry(
+            DataOutputStream zip,
+            ZipFixtureEntry entry
+    ) throws IOException {
+        writeLittleEndianInt(zip, 0x02014b50);
+        writeLittleEndianShort(zip, 20);
+        writeLittleEndianShort(zip, 20);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianShort(zip, ZipEntry.STORED);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianInt(zip, entry.crc());
+        writeLittleEndianInt(zip, entry.content().length);
+        writeLittleEndianInt(zip, entry.content().length);
+        writeLittleEndianShort(zip, entry.name().length);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianShort(zip, 0);
+        writeLittleEndianInt(zip, 0);
+        writeLittleEndianInt(zip, entry.offset());
+        zip.write(entry.name());
+    }
+
+    private static void writeLittleEndianShort(DataOutputStream output, int value)
+            throws IOException {
+        output.writeByte(value & 0xff);
+        output.writeByte((value >>> 8) & 0xff);
+    }
+
+    private static void writeLittleEndianInt(DataOutputStream output, long value)
+            throws IOException {
+        output.writeByte((int) value & 0xff);
+        output.writeByte((int) (value >>> 8) & 0xff);
+        output.writeByte((int) (value >>> 16) & 0xff);
+        output.writeByte((int) (value >>> 24) & 0xff);
+    }
+
+    private record ZipFixtureEntry(byte[] name, byte[] content, long crc, int offset) {
+        private int recordSize() {
+            return 30 + name.length + content.length;
+        }
     }
 
     private static byte[] pdfBytes() {

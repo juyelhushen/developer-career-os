@@ -40,10 +40,7 @@ public class ResumeStructuredExtractor {
                 .toList();
 
         ResumePersonalDetails personal = personal(lines);
-        String summary = firstAvailable(
-                sections.get("summary"),
-                sections.get("professional summary")
-        );
+        String summary = sections.get("summary");
         List<String> skills = skills(sections);
         List<ResumeWorkExperience> work = workExperience(
                 firstAvailable(sections.get("experience"),
@@ -87,7 +84,7 @@ public class ResumeStructuredExtractor {
 
     private static Map<String, String> sections(String text) {
         Map<String, String> result = new LinkedHashMap<>();
-        String current = "header";
+        String current = null;
         StringBuilder buffer = new StringBuilder();
         for (String line : text.split("\\R")) {
             String trimmed = line.trim();
@@ -107,6 +104,7 @@ public class ResumeStructuredExtractor {
     private static void putSection(Map<String, String> result,
                                    String heading,
                                    StringBuilder text) {
+        if (heading == null) return;
         String value = text.toString().trim();
         if (!value.isEmpty()) result.putIfAbsent(heading, value);
     }
@@ -133,7 +131,7 @@ public class ResumeStructuredExtractor {
 
     private static List<String> skills(Map<String, String> sections) {
         String text = firstAvailable(sections.get("skills"), "");
-        if (text.isEmpty()) return List.of();
+        if (text == null || text.isBlank()) return List.of();
         String[] tokens = text.split("[,;\\n|]");
         List<String> skills = new ArrayList<>();
         for (String token : tokens) {
