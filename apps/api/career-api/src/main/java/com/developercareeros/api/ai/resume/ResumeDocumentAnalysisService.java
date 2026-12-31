@@ -1,6 +1,7 @@
 package com.developercareeros.api.ai.resume;
 
 import com.developercareeros.api.common.exception.BusinessException;
+import com.developercareeros.api.resume.domain.ResumeExtractionStatus;
 import com.developercareeros.api.resume.dto.ResumeExtractedContentResponse;
 import com.developercareeros.api.resume.service.ResumeExtractionService;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,7 @@ public class ResumeDocumentAnalysisService {
                 extractionService.content(userId, resumeDocumentId);
 
         // Step 2: Ensure extraction has completed successfully.
-        if (!"COMPLETED".equals(extractedContent.extraction().status())) {
+        if (!ResumeExtractionStatus.COMPLETED.name().equals(extractedContent.extraction().status())) {
             throw new BusinessException(
                     "RESUME_EXTRACTION_NOT_READY",
                     "Resume extraction must be completed before AI analysis."

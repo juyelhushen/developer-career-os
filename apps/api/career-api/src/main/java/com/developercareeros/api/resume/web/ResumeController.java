@@ -1,14 +1,17 @@
 package com.developercareeros.api.resume.web;
 
+import com.developercareeros.api.ai.resume.ResumeAnalysisState;
+import com.developercareeros.api.ai.resume.ResumeDocumentAnalysisService;
 import com.developercareeros.api.careerprofile.security.CurrentUserProvider;
 import com.developercareeros.api.common.exception.BusinessException;
 import com.developercareeros.api.common.response.ApiResponse;
+import com.developercareeros.api.resume.dto.ResumeAnalysisResponse;
 import com.developercareeros.api.resume.dto.ResumeDocumentResponse;
-import com.developercareeros.api.resume.service.ResumeManagementService;
-import com.developercareeros.api.resume.service.ResumeExtractionService;
 import com.developercareeros.api.resume.dto.ResumeExtractedContentResponse;
 import com.developercareeros.api.resume.dto.ResumeExtractionResponse;
 import com.developercareeros.api.resume.dto.ResumeExtractionUpdateRequest;
+import com.developercareeros.api.resume.service.ResumeExtractionService;
+import com.developercareeros.api.resume.service.ResumeManagementService;
 import com.developercareeros.api.resume.service.ResumeUploadProperties;
 import com.developercareeros.api.resume.service.ResumeUploadValidator;
 import jakarta.validation.constraints.NotNull;
@@ -41,15 +44,18 @@ public class ResumeController {
     private final ResumeUploadValidator validator;
     private final ResumeUploadProperties uploadProperties;
     private final ResumeExtractionService extractionService;
+    private final ResumeDocumentAnalysisService documentAnalysisService;
 
     public ResumeController(ResumeManagementService service, CurrentUserProvider currentUser,
                             ResumeUploadValidator validator, ResumeUploadProperties uploadProperties,
-                            ResumeExtractionService extractionService) {
+                            ResumeExtractionService extractionService,
+                            ResumeDocumentAnalysisService documentAnalysisService) {
         this.service = service;
         this.currentUser = currentUser;
         this.validator = validator;
         this.uploadProperties = uploadProperties;
         this.extractionService = extractionService;
+        this.documentAnalysisService = documentAnalysisService;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -119,6 +125,23 @@ public class ResumeController {
     ) {
         return ApiResponse.success("Resume extraction status retrieved.",
                 extractionService.status(currentUser.getCurrentUserId(), resumeDocumentId));
+    }
+
+    @PostMapping("/{resumeDocumentId}/analysis")
+    public ApiResponse<ResumeAnalysisResponse> analyzeOriginal(
+            @PathVariable UUID resumeDocumentId
+    ) {
+        ResumeAnalysisState state = documentAnalysisService.analyze(
+                currentUser.getCurrentUserId(),
+                resumeDocumentId
+        );
+        ResumeAnalysisResponse response = new ResumeAnalysisResponse(
+                state.analysisStatus().orElseThrow().name(),
+                state.extractedInformation().orElseThrow(),
+                state.evaluation().orElseThrow(),
+                state.feedback().orElseThrow()
+        );
+        return ApiResponse.success("Resume analysis completed.", response);
     }
 
     @PutMapping("/{resumeDocumentId}/extraction")
