@@ -98,6 +98,7 @@ public class ResumeEvaluationNode {
                         .entity(ResumeEvaluationDraft.class);
         ResumeEvaluationResult evaluation = resolveEvidence(resumeText, draft);
         evaluation = outputValidator.validate(evaluation, resumeText);
+        evaluation = outputValidator.validate(extractedInformation, evaluation);
 
         return Map.of(
                 ResumeAnalysisState.EVALUATION,

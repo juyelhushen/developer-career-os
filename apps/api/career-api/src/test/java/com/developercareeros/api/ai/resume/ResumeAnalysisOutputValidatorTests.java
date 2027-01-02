@@ -285,6 +285,80 @@ class ResumeAnalysisOutputValidatorTests {
         assertThat(validator.validate(result, "Resume text")).isSameAs(result);
     }
 
+    @Test
+    void acceptsMatchingExtractedSkills() {
+        ResumeExtractionResult extraction = extraction(
+                List.of("Java", "Spring"), List.of(), List.of(), List.of(), List.of()
+        );
+        ResumeEvaluationResult evaluation = evaluation(List.of(
+                notFoundSkill("Java"),
+                notFoundSkill("Spring")
+        ));
+
+        assertThat(validator.validate(extraction, evaluation)).isSameAs(evaluation);
+    }
+
+    @Test
+    void matchesSkillNamesCaseInsensitively() {
+        ResumeExtractionResult extraction = extraction(
+                List.of("Java"), List.of(), List.of(), List.of(), List.of()
+        );
+        ResumeEvaluationResult evaluation = evaluation(List.of(notFoundSkill("jAvA")));
+
+        assertThat(validator.validate(extraction, evaluation)).isSameAs(evaluation);
+    }
+
+    @Test
+    void matchesSkillsIgnoringLeadingTrailingAndRepeatedWhitespace() {
+        ResumeExtractionResult extraction = extraction(
+                List.of("  Spring\t  Boot  "), List.of(), List.of(), List.of(), List.of()
+        );
+        ResumeEvaluationResult evaluation = evaluation(List.of(notFoundSkill("Spring   Boot")));
+
+        assertThat(validator.validate(extraction, evaluation)).isSameAs(evaluation);
+        assertThat(extraction.skills()).containsExactly("  Spring\t  Boot  ");
+        assertThat(evaluation.skillEvidence().getFirst().skill()).isEqualTo("Spring   Boot");
+    }
+
+    @Test
+    void rejectsEvaluationSkillNotPresentInExtraction() {
+        ResumeExtractionResult extraction = extraction(
+                List.of("Java"), List.of(), List.of(), List.of(), List.of()
+        );
+        ResumeEvaluationResult evaluation = evaluation(List.of(notFoundSkill("Kubernetes")));
+
+        assertInvalid(
+                () -> validator.validate(extraction, evaluation),
+                "skillEvidence[0].skill is not present in extracted skills"
+        );
+    }
+
+    @Test
+    void rejectsWhenAnyEvaluatedSkillIsNotExtracted() {
+        ResumeExtractionResult extraction = extraction(
+                List.of("Java", "Spring"), List.of(), List.of(), List.of(), List.of()
+        );
+        ResumeEvaluationResult evaluation = evaluation(List.of(
+                notFoundSkill("Java"),
+                notFoundSkill("Kubernetes")
+        ));
+
+        assertInvalid(
+                () -> validator.validate(extraction, evaluation),
+                "skillEvidence[1].skill is not present in extracted skills"
+        );
+    }
+
+    @Test
+    void acceptsEmptyExtractedAndEvaluatedSkillCollections() {
+        ResumeExtractionResult extraction = extraction(
+                List.of(), List.of(), List.of(), List.of(), List.of()
+        );
+        ResumeEvaluationResult evaluation = evaluation(List.of());
+
+        assertThat(validator.validate(extraction, evaluation)).isSameAs(evaluation);
+    }
+
     private static ResumeExtractionResult extraction(
             List<String> skills,
             List<ResumeExtractionResult.WorkExperience> workExperience,
@@ -299,6 +373,12 @@ class ResumeAnalysisOutputValidatorTests {
             List<ResumeEvaluationResult.SkillEvidence> skillEvidence
     ) {
         return new ResumeEvaluationResult(skillEvidence, List.of(), List.of(), List.of(), List.of());
+    }
+
+    private static ResumeEvaluationResult.SkillEvidence notFoundSkill(String skill) {
+        return new ResumeEvaluationResult.SkillEvidence(
+                skill, null, ResumeEvaluationResult.EvidenceLevel.NOT_FOUND
+        );
     }
 
     private static void assertInvalid(ThrowingCallable validation, String expectedMessage) {

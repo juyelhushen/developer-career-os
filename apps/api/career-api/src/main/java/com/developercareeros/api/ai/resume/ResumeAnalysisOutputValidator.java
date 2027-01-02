@@ -6,6 +6,7 @@ import com.developercareeros.api.ai.resume.model.ResumeFeedbackResult;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 
 @Component
 public class ResumeAnalysisOutputValidator {
@@ -159,6 +160,25 @@ public class ResumeAnalysisOutputValidator {
         return result;
     }
 
+    public ResumeEvaluationResult validate(
+            ResumeExtractionResult extraction,
+            ResumeEvaluationResult evaluation
+    ) {
+        validateExtractionStructure(extraction);
+        validateEvaluationStructure(evaluation);
+
+        List<String> extractedSkills = extraction.skills().stream()
+                .map(ResumeAnalysisOutputValidator::normalizeSkill)
+                .toList();
+        for (int i = 0; i < evaluation.skillEvidence().size(); i++) {
+            String evaluatedSkill = normalizeSkill(evaluation.skillEvidence().get(i).skill());
+            if (!extractedSkills.contains(evaluatedSkill)) {
+                throw invalid("skillEvidence[" + i + "].skill is not present in extracted skills");
+            }
+        }
+        return evaluation;
+    }
+
     public ResumeFeedbackResult validate(ResumeFeedbackResult result) {
         if (result == null) {
             throw invalid("feedback result must not be null");
@@ -252,6 +272,25 @@ public class ResumeAnalysisOutputValidator {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static String normalizeSkill(String skill) {
+        StringBuilder normalized = new StringBuilder();
+        boolean pendingSpace = false;
+        for (int offset = 0; offset < skill.length();) {
+            int codePoint = skill.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) {
+                pendingSpace = !normalized.isEmpty();
+            } else {
+                if (pendingSpace) {
+                    normalized.append(' ');
+                    pendingSpace = false;
+                }
+                normalized.appendCodePoint(codePoint);
+            }
+        }
+        return normalized.toString().toLowerCase(Locale.ROOT);
     }
 
     private static void requireText(String value, String path) {
