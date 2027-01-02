@@ -1,0 +1,13 @@
+app:
+  ai:
+    provider: OLLAMA
+    model: ${OLLAMA_INTEGRATION_MODEL:llama3.2}
+    generation:
+      temperature: 0.0
+      seed: 42
+
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: never

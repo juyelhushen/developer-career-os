@@ -2,6 +2,10 @@ package com.developercareeros.api.resume.storage;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import java.nio.file.Path;
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class S3StoragePropertiesTests {
@@ -63,6 +67,23 @@ class S3StoragePropertiesTests {
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(StorageProperties.class).staging().maxDiskBytes()).isEqualTo(20971520);
+                });
+    }
+
+    @Test
+    void bindsLocalStorageAndReconciliationSettings() {
+        runner.withPropertyValues(
+                        "app.resume.storage.root=target/resume-files",
+                        "app.resume.storage.orphan-grace-period=12h",
+                        "app.resume.storage.reconciliation-delay=30m",
+                        "app.resume.storage.reconciliation-enabled=true")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    StorageProperties properties = context.getBean(StorageProperties.class);
+                    assertThat(properties.root()).isEqualTo(Path.of("target/resume-files"));
+                    assertThat(properties.orphanGracePeriod()).isEqualTo(Duration.ofHours(12));
+                    assertThat(properties.reconciliationDelay()).isEqualTo(Duration.ofMinutes(30));
+                    assertThat(properties.reconciliationEnabled()).isTrue();
                 });
     }
 }
