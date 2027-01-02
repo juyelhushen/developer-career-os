@@ -30,6 +30,8 @@ public class ResumeStructuredExtractor {
     private static final Pattern GITHUB =
             Pattern.compile("https?://(?:www\\.)?github\\.com/[^\\s]+",
                     Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAME =
+            Pattern.compile("\\p{Lu}[\\p{L}'’.\\-]*(?:\\s+\\p{Lu}[\\p{L}'’.\\-]*){0,4}");
 
     public ResumeStructuredContent extract(String rawText) {
         if (rawText == null) rawText = "";
@@ -68,7 +70,7 @@ public class ResumeStructuredExtractor {
         String name = null;
         if (!lines.isEmpty()) {
             String candidate = lines.getFirst();
-            if (!isHeading(candidate) && candidate.length() <= 120) {
+            if (!isHeading(candidate) && NAME.matcher(candidate).matches()) {
                 name = candidate;
             }
         }
@@ -93,7 +95,7 @@ public class ResumeStructuredExtractor {
                 putSection(result, current, buffer);
                 buffer.setLength(0);
                 current = heading;
-            } else {
+            } else if (current != null) {
                 buffer.append(trimmed).append('\n');
             }
         }

@@ -1,20 +1,25 @@
 package com.developercareeros.api.ai.resume.nodes;
 
 import com.developercareeros.api.ai.resume.ResumeAnalysisState;
+import com.developercareeros.api.ai.resume.ResumeAnalysisOutputValidator;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
-import java.util.Objects;
 
 @Component
 public class ResumeExtractionNode {
 
     private final ChatClient chatClient;
+    private final ResumeAnalysisOutputValidator outputValidator;
 
-    public ResumeExtractionNode(ChatClient.Builder chatClientBuilder) {
+    public ResumeExtractionNode(
+            ChatClient.Builder chatClientBuilder,
+            ResumeAnalysisOutputValidator outputValidator
+    ) {
         this.chatClient = chatClientBuilder.build();
+        this.outputValidator = outputValidator;
     }
 
 
@@ -63,13 +68,11 @@ public class ResumeExtractionNode {
                         """.formatted(resumeText))
                 .call()
                 .entity(ResumeExtractionResult.class);
+        result = outputValidator.validate(result);
 
         return Map.of(
                 ResumeAnalysisState.EXTRACTED_INFORMATION,
-                Objects.requireNonNull(
-                        result,
-                        "AI extraction returned no result"
-                )
+                result
         );
     }
 }

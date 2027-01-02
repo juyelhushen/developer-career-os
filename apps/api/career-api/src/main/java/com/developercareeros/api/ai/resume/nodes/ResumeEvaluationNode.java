@@ -1,21 +1,26 @@
 package com.developercareeros.api.ai.resume.nodes;
 
 import com.developercareeros.api.ai.resume.ResumeAnalysisState;
+import com.developercareeros.api.ai.resume.ResumeAnalysisOutputValidator;
 import com.developercareeros.api.ai.resume.model.ResumeEvaluationResult;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
-import java.util.Objects;
 
 @Component
 public class ResumeEvaluationNode {
 
     private final ChatClient chatClient;
+    private final ResumeAnalysisOutputValidator outputValidator;
 
-    public ResumeEvaluationNode(ChatClient.Builder chatClientBuilder) {
+    public ResumeEvaluationNode(
+            ChatClient.Builder chatClientBuilder,
+            ResumeAnalysisOutputValidator outputValidator
+    ) {
         this.chatClient = chatClientBuilder.build();
+        this.outputValidator = outputValidator;
     }
 
     public Map<String, Object> execute(ResumeAnalysisState state) {
@@ -77,13 +82,11 @@ public class ResumeEvaluationNode {
                         """.formatted(resumeText, extractedInformation))
                 .call()
                 .entity(ResumeEvaluationResult.class);
+        evaluation = outputValidator.validate(evaluation);
 
         return Map.of(
                 ResumeAnalysisState.EVALUATION,
-                Objects.requireNonNull(
-                        evaluation,
-                        "AI evaluation returned no result"
-                )
+                evaluation
         );
     }
 
