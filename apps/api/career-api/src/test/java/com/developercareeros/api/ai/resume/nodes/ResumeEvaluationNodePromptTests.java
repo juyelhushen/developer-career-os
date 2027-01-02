@@ -34,4 +34,12 @@ class ResumeEvaluationNodePromptTests {
         assertThat(schema)
                 .contains("\"strengths\"", "\"description\"", "\"evidenceQuotes\"", "\"required\"");
     }
+
+    @Test
+    void skillOutputSchemaConstrainsEvidenceLevelAndQuoteFields() {
+        String schema = ResumeEvaluationNode.skillOutputConverter().getJsonSchema();
+
+        assertThat(schema)
+                .contains("\"evidenceLevel\"", "\"evidenceQuote\"", "\"EXPLICIT\"", "\"NOT_FOUND\"");
+    }
 }
