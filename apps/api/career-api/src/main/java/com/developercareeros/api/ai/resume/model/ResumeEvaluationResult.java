@@ -1,5 +1,7 @@
 package com.developercareeros.api.ai.resume.model;
 
+import com.developercareeros.api.ai.resume.EvidenceReference;
+
 import java.io.Serializable;
 import java.util.List;
 
@@ -27,8 +29,16 @@ public record ResumeEvaluationResult(
     public record SkillEvidence(
             String skill,
             String evidence,
-            EvidenceLevel evidenceLevel
+            EvidenceLevel evidenceLevel,
+            List<EvidenceReference> evidenceReferences
     ) implements Serializable {
+        public SkillEvidence {
+            evidenceReferences = evidenceReferences == null ? List.of() : List.copyOf(evidenceReferences);
+        }
+
+        public SkillEvidence(String skill, String evidence, EvidenceLevel evidenceLevel) {
+            this(skill, evidence, evidenceLevel, List.of());
+        }
     }
 
     public enum EvidenceLevel {

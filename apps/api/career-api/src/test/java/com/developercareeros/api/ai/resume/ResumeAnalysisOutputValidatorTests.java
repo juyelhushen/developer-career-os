@@ -153,28 +153,41 @@ class ResumeAnalysisOutputValidatorTests {
         );
         assertThat(validator.validate(emptyFeedback)).isSameAs(emptyFeedback);
 
+        String resume = "Backend engineer. Java. Built services. Platform delivered via Spring.";
+        EvidenceReference javaReference = new ResumeEvidenceResolver().resolve(resume, "Java");
+        EvidenceReference workReference = new ResumeEvidenceResolver().resolve(resume, "Built services.");
+        EvidenceReference projectReference =
+                new ResumeEvidenceResolver().resolve(resume, "Platform delivered via Spring.");
         ResumeExtractionResult populatedExtraction = new ResumeExtractionResult(
                 "Backend engineer",
                 List.of("Java"),
                 List.of(new ResumeExtractionResult.WorkExperience(
-                        "Example Co.", "Engineer", null, null, "Built services"
+                        "Example Co.", "Engineer", null, null, "Built services.",
+                        List.of(workReference)
                 )),
-                List.of(new ResumeExtractionResult.Project("Platform", null, List.of("Spring"))),
+                List.of(new ResumeExtractionResult.Project(
+                        "Platform", "Platform delivered via Spring.", List.of("Spring"),
+                        List.of(projectReference)
+                )),
                 List.of(new ResumeExtractionResult.Education("Example University", "BSc", null)),
-                List.of(new ResumeExtractionResult.Certification("Cloud certification", null, null))
+                List.of(new ResumeExtractionResult.Certification("Cloud certification", null, null)),
+                java.util.Map.of("Java", List.of(javaReference))
         );
-        assertThat(validator.validate(populatedExtraction)).isSameAs(populatedExtraction);
+        assertThat(validator.validate(populatedExtraction, resume)).isSameAs(populatedExtraction);
 
+        EvidenceReference evaluationReference =
+                new ResumeEvidenceResolver().resolve(resume, "Built services.");
         ResumeEvaluationResult populatedEvaluation = new ResumeEvaluationResult(
                 List.of(new ResumeEvaluationResult.SkillEvidence(
-                        "Java", "Built backend services", ResumeEvaluationResult.EvidenceLevel.EXPLICIT
+                        "Java", evaluationReference.quote(),
+                        ResumeEvaluationResult.EvidenceLevel.EXPLICIT, List.of(evaluationReference)
                 )),
                 List.of("Relevant experience"),
                 List.of("Graduation date"),
                 List.of("Clarify impact"),
                 List.of("Date range is ambiguous")
         );
-        assertThat(validator.validate(populatedEvaluation)).isSameAs(populatedEvaluation);
+        assertThat(validator.validate(populatedEvaluation, resume)).isSameAs(populatedEvaluation);
 
         ResumeFeedbackResult populatedFeedback = new ResumeFeedbackResult(
                 List.of(new ResumeFeedbackResult.FeedbackItem(
@@ -186,6 +199,90 @@ class ResumeAnalysisOutputValidatorTests {
                 "The resume is relevant and can be clearer."
         );
         assertThat(validator.validate(populatedFeedback)).isSameAs(populatedFeedback);
+    }
+
+    @Test
+    void validatesVerifiedEvidenceAttachedToExtractedClaims() {
+        String resume = "Used Java to build REST APIs. Delivered a reporting project.";
+        EvidenceReference skillReference = new ResumeEvidenceResolver().resolve(resume, "Used Java");
+        EvidenceReference experienceReference =
+                new ResumeEvidenceResolver().resolve(resume, "build REST APIs");
+        EvidenceReference projectReference =
+                new ResumeEvidenceResolver().resolve(resume, "Delivered a reporting project.");
+        ResumeExtractionResult result = new ResumeExtractionResult(
+                null,
+                List.of("Java"),
+                List.of(new ResumeExtractionResult.WorkExperience(
+                        "Example Co.", "Engineer", null, null, "Built REST APIs",
+                        List.of(experienceReference)
+                )),
+                List.of(new ResumeExtractionResult.Project(
+                        "Reporting", "Delivered reporting project", List.of(),
+                        List.of(projectReference)
+                )),
+                List.of(),
+                List.of(),
+                java.util.Map.of("Java", List.of(skillReference))
+        );
+
+        assertThat(validator.validate(result, resume)).isSameAs(result);
+        for (EvidenceReference reference : List.of(
+                skillReference, experienceReference, projectReference
+        )) {
+            assertThat(resume.substring(reference.startOffset(), reference.endOffset()))
+                    .isEqualTo(reference.quote());
+        }
+    }
+
+    @Test
+    void rejectsOutOfRangeAndMismatchedEvidenceOffsets() {
+        String resume = "Used Java";
+        EvidenceReference invalid = new EvidenceReference("Java", -1, 999);
+        ResumeExtractionResult result = new ResumeExtractionResult(
+                null, List.of("Java"), List.of(), List.of(), List.of(), List.of(),
+                java.util.Map.of("Java", List.of(invalid))
+        );
+
+        assertInvalid(() -> validator.validate(result, resume), "invalid evidence offset");
+    }
+
+    @Test
+    void requiresVerifiedReferencesForExplicitAndIndirectEvaluation() {
+        String resume = "Built Java services";
+        for (ResumeEvaluationResult.EvidenceLevel level : List.of(
+                ResumeEvaluationResult.EvidenceLevel.EXPLICIT,
+                ResumeEvaluationResult.EvidenceLevel.INDIRECT
+        )) {
+            ResumeEvaluationResult result = evaluation(List.of(
+                    new ResumeEvaluationResult.SkillEvidence("Java", "Built Java services", level)
+            ));
+            assertInvalid(() -> validator.validate(result, resume), "verified evidence");
+        }
+
+        EvidenceReference reference = new ResumeEvidenceResolver().resolve(resume, "Built Java services");
+        for (ResumeEvaluationResult.EvidenceLevel level : List.of(
+                ResumeEvaluationResult.EvidenceLevel.EXPLICIT,
+                ResumeEvaluationResult.EvidenceLevel.INDIRECT
+        )) {
+            ResumeEvaluationResult verified = new ResumeEvaluationResult(
+                    List.of(new ResumeEvaluationResult.SkillEvidence(
+                            "Java", reference.quote(), level, List.of(reference)
+                    )),
+                    List.of(), List.of("Add more context"), List.of(), List.of()
+            );
+            assertThat(validator.validate(verified, resume)).isSameAs(verified);
+        }
+    }
+
+    @Test
+    void acceptsNotFoundEvaluationWithoutEvidence() {
+        ResumeEvaluationResult result = evaluation(List.of(
+                new ResumeEvaluationResult.SkillEvidence(
+                        "Kubernetes", null, ResumeEvaluationResult.EvidenceLevel.NOT_FOUND
+                )
+        ));
+
+        assertThat(validator.validate(result, "Resume text")).isSameAs(result);
     }
 
     private static ResumeExtractionResult extraction(

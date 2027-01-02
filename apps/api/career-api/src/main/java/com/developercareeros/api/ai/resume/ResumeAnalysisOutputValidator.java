@@ -11,6 +11,19 @@ import java.util.List;
 public class ResumeAnalysisOutputValidator {
 
     public ResumeExtractionResult validate(ResumeExtractionResult result) {
+        validateExtractionStructure(result);
+        if (!result.skills().isEmpty()
+                || result.workExperience().stream().anyMatch(item -> hasText(item.description()))
+                || result.projects().stream().anyMatch(item -> hasText(item.description()))
+                || !result.skillEvidence().isEmpty()
+                || result.workExperience().stream().anyMatch(item -> !item.evidenceReferences().isEmpty())
+                || result.projects().stream().anyMatch(item -> !item.evidenceReferences().isEmpty())) {
+            throw invalid("original resume text is required to verify extraction evidence");
+        }
+        return result;
+    }
+
+    private void validateExtractionStructure(ResumeExtractionResult result) {
         if (result == null) {
             throw invalid("extraction result must not be null");
         }
@@ -47,10 +60,62 @@ public class ResumeAnalysisOutputValidator {
                     "certifications[" + i + "].name"
             );
         }
+    }
+
+    public ResumeExtractionResult validate(ResumeExtractionResult result, String resumeText) {
+        validateExtractionStructure(result);
+        requireResumeText(resumeText);
+
+        for (int i = 0; i < result.skills().size(); i++) {
+            String skill = result.skills().get(i);
+            List<EvidenceReference> references = result.skillEvidence().get(skill);
+            if (references == null || references.isEmpty()) {
+                throw invalid("skills[" + i + "] must contain verified evidence");
+            }
+            validateReferences(references, resumeText, "skills[" + i + "]");
+        }
+        for (int i = 0; i < result.workExperience().size(); i++) {
+            ResumeExtractionResult.WorkExperience item = result.workExperience().get(i);
+            if (hasText(item.description())) {
+                validateRequiredReferences(
+                        item.evidenceReferences(), resumeText, "workExperience[" + i + "]"
+                );
+            } else {
+                validateReferences(item.evidenceReferences(), resumeText, "workExperience[" + i + "]");
+            }
+        }
+        for (int i = 0; i < result.projects().size(); i++) {
+            ResumeExtractionResult.Project item = result.projects().get(i);
+            if (hasText(item.description())) {
+                validateRequiredReferences(item.evidenceReferences(), resumeText, "projects[" + i + "]");
+            } else {
+                validateReferences(item.evidenceReferences(), resumeText, "projects[" + i + "]");
+            }
+        }
+        for (var entry : result.skillEvidence().entrySet()) {
+            if (!result.skills().contains(entry.getKey())) {
+                throw invalid("skill evidence does not match an extracted skill");
+            }
+        }
         return result;
     }
 
     public ResumeEvaluationResult validate(ResumeEvaluationResult result) {
+        validateEvaluationStructure(result);
+        for (int i = 0; i < result.skillEvidence().size(); i++) {
+            ResumeEvaluationResult.SkillEvidence item = result.skillEvidence().get(i);
+            if (item.evidenceLevel() != ResumeEvaluationResult.EvidenceLevel.NOT_FOUND) {
+                throw invalid("original resume text is required to verify " +
+                        "skillEvidence[" + i + "] references");
+            }
+            if (hasText(item.evidence()) || !item.evidenceReferences().isEmpty()) {
+                throw invalid("NOT_FOUND evidence must not include a quotation");
+            }
+        }
+        return result;
+    }
+
+    private void validateEvaluationStructure(ResumeEvaluationResult result) {
         if (result == null) {
             throw invalid("evaluation result must not be null");
         }
@@ -72,6 +137,25 @@ public class ResumeAnalysisOutputValidator {
         validateStrings(result.missingInformation(), "missingInformation");
         validateStrings(result.improvementAreas(), "improvementAreas");
         validateStrings(result.factualWarnings(), "factualWarnings");
+    }
+
+    public ResumeEvaluationResult validate(ResumeEvaluationResult result, String resumeText) {
+        validateEvaluationStructure(result);
+        requireResumeText(resumeText);
+        for (int i = 0; i < result.skillEvidence().size(); i++) {
+            ResumeEvaluationResult.SkillEvidence item = result.skillEvidence().get(i);
+            String path = "skillEvidence[" + i + "]";
+            if (item.evidenceLevel() == ResumeEvaluationResult.EvidenceLevel.NOT_FOUND) {
+                if (hasText(item.evidence()) || !item.evidenceReferences().isEmpty()) {
+                    throw invalid(path + " NOT_FOUND evidence must not include a quotation");
+                }
+            } else {
+                validateRequiredReferences(item.evidenceReferences(), resumeText, path);
+                if (!item.evidence().equals(item.evidenceReferences().getFirst().quote())) {
+                    throw invalid(path + " evidence must match its verified quotation");
+                }
+            }
+        }
         return result;
     }
 
@@ -121,6 +205,53 @@ public class ResumeAnalysisOutputValidator {
         if (values == null) {
             throw invalid(path + " must not be null");
         }
+    }
+
+    private static void validateRequiredReferences(
+            List<EvidenceReference> references,
+            String resumeText,
+            String path
+    ) {
+        if (references == null || references.isEmpty()) {
+            throw invalid(path + " must contain verified evidence");
+        }
+        validateReferences(references, resumeText, path);
+    }
+
+    private static void validateReferences(
+            List<EvidenceReference> references,
+            String resumeText,
+            String path
+    ) {
+        if (references == null) {
+            throw invalid(path + " evidence references must not be null");
+        }
+        for (int i = 0; i < references.size(); i++) {
+            EvidenceReference reference = references.get(i);
+            if (reference == null || reference.quote() == null || reference.quote().isBlank()) {
+                throw invalid(path + " evidence reference must contain a quotation");
+            }
+            int start = reference.startOffset();
+            int end = reference.endOffset();
+            if (start < 0 || end <= start || end > resumeText.length()
+                    || resumeText.indexOf(reference.quote()) != start
+                    || !resumeText.substring(start, end).equals(reference.quote())) {
+                throw invalid(path + " contains an invalid evidence offset");
+            }
+            if (resumeText.indexOf(reference.quote(), start + 1) >= 0) {
+                throw invalid(path + " contains an ambiguous evidence quotation");
+            }
+        }
+    }
+
+    private static void requireResumeText(String resumeText) {
+        if (resumeText == null) {
+            throw invalid("original resume text must not be null");
+        }
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private static void requireText(String value, String path) {
