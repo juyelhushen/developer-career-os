@@ -1,6 +1,9 @@
 package com.developercareeros.api.ai;
 
+import com.developercareeros.api.ai.config.AiModelProperties;
 import com.developercareeros.api.identity.IdentityTestConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,12 +14,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @SpringBootTest
-@ActiveProfiles("test")
-@Import(IdentityTestConfiguration.class)
+@ActiveProfiles({"test", "ollama-integration"})
+@Import({IdentityTestConfiguration.class, OllamaIntegrationTestConfiguration.class})
+@Tag("ollama-integration")
 public class AiChatServiceTest {
 
     @Autowired
     private AiChatService aiChatService;
+
+    @Autowired
+    private AiModelProperties aiModelProperties;
+
+    @BeforeEach
+    void requireOllamaAvailability() {
+        OllamaIntegrationTestSupport.requireAvailable(aiModelProperties);
+    }
 
     @Test
     void shouldGenerateResponseFromOllama() {
@@ -30,8 +42,5 @@ public class AiChatServiceTest {
 
         assertNotNull(response);
         assertFalse(response.isBlank());
-
-        System.out.println("LLM Response:");
-        System.out.println(response);
     }
 }

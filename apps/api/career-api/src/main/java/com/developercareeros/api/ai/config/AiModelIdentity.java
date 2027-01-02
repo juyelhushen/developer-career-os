@@ -8,5 +8,5 @@ public record AiModelIdentity(
         URI baseUrl,
         String deploymentId,
         String resolvedModelDigest
-) {
+) implements java.io.Serializable {
 }

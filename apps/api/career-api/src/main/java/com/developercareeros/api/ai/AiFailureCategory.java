@@ -1,0 +1,11 @@
+package com.developercareeros.api.ai;
+
+public enum AiFailureCategory {
+    PROVIDER_UNAVAILABLE,
+    PROVIDER_TIMEOUT,
+    PROVIDER_ERROR,
+    STRUCTURED_OUTPUT_ERROR,
+    OUTPUT_VALIDATION_ERROR,
+    EVIDENCE_VALIDATION_ERROR,
+    WORKFLOW_ERROR
+}

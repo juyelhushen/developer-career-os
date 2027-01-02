@@ -1,5 +1,6 @@
 package com.developercareeros.api.ai.resume;
 
+import com.developercareeros.api.ai.AiFailureException;
 import com.developercareeros.api.ai.resume.model.ResumeEvaluationResult;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
 import com.developercareeros.api.ai.resume.model.ResumeFeedbackResult;
@@ -329,6 +330,8 @@ public class ResumeAnalysisOutputValidator {
     }
 
     private static IllegalArgumentException invalid(String detail) {
-        return new IllegalArgumentException("Invalid resume analysis output: " + detail);
+        return AiFailureException.outputValidation(
+                new IllegalArgumentException("Invalid resume analysis output: " + detail)
+        );
     }
 }

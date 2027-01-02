@@ -1,5 +1,6 @@
 package com.developercareeros.api.ai.resume;
 
+import com.developercareeros.api.ai.AiFailureException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -34,6 +35,8 @@ public class ResumeEvidenceResolver {
     }
 
     private static IllegalArgumentException invalid(String message) {
-        return new IllegalArgumentException("Invalid resume evidence: " + message);
+        return AiFailureException.evidenceValidation(
+                new IllegalArgumentException("Invalid resume evidence: " + message)
+        );
     }
 }
