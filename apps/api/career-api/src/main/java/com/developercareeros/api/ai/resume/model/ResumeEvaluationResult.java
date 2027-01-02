@@ -1,16 +1,21 @@
 package com.developercareeros.api.ai.resume.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.developercareeros.api.ai.resume.EvidenceReference;
 
 import java.io.Serializable;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public record ResumeEvaluationResult(
         List<SkillEvidence> skillEvidence,
         List<String> strengths,
         List<String> missingInformation,
         List<String> improvementAreas,
-        List<String> factualWarnings
+        List<String> factualWarnings,
+        @JsonIgnore
+        Map<String, List<EvidenceReference>> strengthEvidence
 ) implements Serializable {
 
     public ResumeEvaluationResult {
@@ -24,6 +29,25 @@ public record ResumeEvaluationResult(
                 ? List.of() : List.copyOf(improvementAreas);
         factualWarnings = factualWarnings == null
                 ? List.of() : List.copyOf(factualWarnings);
+        Map<String, List<EvidenceReference>> evidenceCopy = new LinkedHashMap<>();
+        if (strengthEvidence != null) {
+            strengthEvidence.forEach((strength, references) ->
+                    evidenceCopy.put(
+                            strength,
+                            references == null ? List.of() : List.copyOf(references)
+                    ));
+        }
+        strengthEvidence = Map.copyOf(evidenceCopy);
+    }
+
+    public ResumeEvaluationResult(
+            List<SkillEvidence> skillEvidence,
+            List<String> strengths,
+            List<String> missingInformation,
+            List<String> improvementAreas,
+            List<String> factualWarnings
+    ) {
+        this(skillEvidence, strengths, missingInformation, improvementAreas, factualWarnings, Map.of());
     }
 
     public record SkillEvidence(

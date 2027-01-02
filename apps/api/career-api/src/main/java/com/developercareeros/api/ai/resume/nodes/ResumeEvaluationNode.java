@@ -10,6 +10,8 @@ import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -57,7 +59,12 @@ public class ResumeEvaluationNode {
                    lacks the skill.
                 6. Do not invent achievements, metrics, responsibilities,
                    technologies or qualifications.
-                7. Strengths must be supported by resume evidence.
+                7. Every strength must be supported by one or more short,
+                   exact quotations copied verbatim from the original resume.
+                   Do not paraphrase, add ellipses, or generate offsets.
+                   Do not return a strength without supporting evidence.
+                   Return an empty strengths collection if no supported
+                   strengths exist.
                 8. Missing information means information that would improve
                    resume completeness but is not present in the source.
                 9. Improvement areas must be actionable and must not suggest
@@ -76,6 +83,8 @@ public class ResumeEvaluationNode {
                     Missing information findings do not need source quotations.
                 16. Each skillEvidence item must contain skill, evidenceLevel
                     and evidenceQuote. Do not return offsets or references.
+                17. Each strength item must contain its description and an
+                    evidenceQuotes collection of exact source quotations.
                 """;
 
         ResumeEvaluationDraft draft = chatClient
@@ -110,6 +119,9 @@ public class ResumeEvaluationNode {
         if (draft == null || draft.skillEvidence() == null) {
             throw new IllegalArgumentException("AI evaluation returned no structured evidence");
         }
+        if (draft.strengths() == null) {
+            throw new IllegalArgumentException("AI evaluation returned no strength evidence");
+        }
         List<ResumeEvaluationResult.SkillEvidence> evidence = draft.skillEvidence().stream()
                 .map(item -> {
                     if (item == null) {
@@ -139,12 +151,30 @@ public class ResumeEvaluationNode {
                     );
                 })
                 .toList();
+        List<String> strengths = new ArrayList<>();
+        Map<String, List<EvidenceReference>> strengthEvidence = new LinkedHashMap<>();
+        for (ResumeEvaluationDraft.Strength strength : draft.strengths()) {
+            if (strength == null) {
+                throw new IllegalArgumentException("Invalid resume evaluation: strength is null");
+            }
+            if (strength.description() == null || strength.description().isBlank()) {
+                throw new IllegalArgumentException(
+                        "Invalid resume analysis output: strengths must not be blank"
+                );
+            }
+            strengths.add(strength.description());
+            List<EvidenceReference> references =
+                    evidenceResolver.resolveAll(resumeText, strength.evidenceQuotes());
+            strengthEvidence.computeIfAbsent(strength.description(), ignored -> new ArrayList<>())
+                    .addAll(references);
+        }
         return new ResumeEvaluationResult(
                 evidence,
-                draft.strengths(),
+                strengths,
                 draft.missingInformation(),
                 draft.improvementAreas(),
-                draft.factualWarnings()
+                draft.factualWarnings(),
+                strengthEvidence
         );
     }
 

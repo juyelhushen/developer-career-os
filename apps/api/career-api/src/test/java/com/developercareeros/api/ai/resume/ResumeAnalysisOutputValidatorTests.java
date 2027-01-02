@@ -185,7 +185,11 @@ class ResumeAnalysisOutputValidatorTests {
                 List.of("Relevant experience"),
                 List.of("Graduation date"),
                 List.of("Clarify impact"),
-                List.of("Date range is ambiguous")
+                List.of("Date range is ambiguous"),
+                java.util.Map.of(
+                        "Relevant experience",
+                        List.of(new ResumeEvidenceResolver().resolve(resume, "Backend engineer."))
+                )
         );
         assertThat(validator.validate(populatedEvaluation, resume)).isSameAs(populatedEvaluation);
 
@@ -359,6 +363,104 @@ class ResumeAnalysisOutputValidatorTests {
         assertThat(validator.validate(extraction, evaluation)).isSameAs(evaluation);
     }
 
+    @Test
+    void acceptsStrengthsWithVerifiedEvidence() {
+        String resume = "Led a migration. Improved service reliability.";
+        EvidenceReference reference = new ResumeEvidenceResolver().resolve(resume, "Led a migration.");
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led a successful migration"),
+                java.util.Map.of("Led a successful migration", List.of(reference))
+        );
+
+        assertThat(validator.validate(result, resume)).isSameAs(result);
+    }
+
+    @Test
+    void acceptsMultipleStrengthsWithTheirOwnEvidence() {
+        String resume = "Led a migration. Improved service reliability.";
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led migration", "Improved reliability"),
+                java.util.Map.of(
+                        "Led migration",
+                        List.of(new ResumeEvidenceResolver().resolve(resume, "Led a migration.")),
+                        "Improved reliability",
+                        List.of(new ResumeEvidenceResolver().resolve(resume, "Improved service reliability."))
+                )
+        );
+
+        assertThat(validator.validate(result, resume)).isSameAs(result);
+    }
+
+    @Test
+    void rejectsStrengthWithoutEvidence() {
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led a migration"),
+                java.util.Map.of("Led a migration", List.of())
+        );
+
+        assertInvalid(() -> validator.validate(result, "Led a migration."), "strength must contain verified evidence");
+    }
+
+    @Test
+    void rejectsStrengthEvidenceQuotationAbsentFromResume() {
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led a migration"),
+                java.util.Map.of("Led a migration", List.of(new EvidenceReference("Led migration", 0, 13)))
+        );
+
+        assertInvalid(() -> validator.validate(result, "Led a migration."), "invalid evidence offset");
+    }
+
+    @Test
+    void rejectsAmbiguousStrengthEvidenceQuotation() {
+        String resume = "Led a migration. Led a migration.";
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led migration"),
+                java.util.Map.of(
+                        "Led migration",
+                        List.of(new EvidenceReference("Led a migration.", 0, "Led a migration.".length()))
+                )
+        );
+
+        assertInvalid(() -> validator.validate(result, resume), "ambiguous evidence quotation");
+    }
+
+    @Test
+    void rejectsInvalidStrengthEvidenceOffsets() {
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led a migration"),
+                java.util.Map.of(
+                        "Led a migration",
+                        List.of(new EvidenceReference("Led a migration.", -1, 15))
+                )
+        );
+
+        assertInvalid(() -> validator.validate(result, "Led a migration."), "invalid evidence offset");
+    }
+
+    @Test
+    void acceptsEmptyStrengthCollectionWithoutEvidence() {
+        ResumeEvaluationResult result = withStrengths(List.of(), java.util.Map.of());
+
+        assertThat(validator.validate(result, "Resume text")).isSameAs(result);
+    }
+
+    @Test
+    void rejectsStrengthEvidenceForUnreturnedStrength() {
+        String resume = "Led a migration. Improved service reliability.";
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led migration"),
+                java.util.Map.of(
+                        "Led migration",
+                        List.of(new ResumeEvidenceResolver().resolve(resume, "Led a migration.")),
+                        "Unreturned strength",
+                        List.of(new ResumeEvidenceResolver().resolve(resume, "Improved service reliability."))
+                )
+        );
+
+        assertInvalid(() -> validator.validate(result, resume), "strength evidence keys");
+    }
+
     private static ResumeExtractionResult extraction(
             List<String> skills,
             List<ResumeExtractionResult.WorkExperience> workExperience,
@@ -373,6 +475,15 @@ class ResumeAnalysisOutputValidatorTests {
             List<ResumeEvaluationResult.SkillEvidence> skillEvidence
     ) {
         return new ResumeEvaluationResult(skillEvidence, List.of(), List.of(), List.of(), List.of());
+    }
+
+    private static ResumeEvaluationResult withStrengths(
+            List<String> strengths,
+            java.util.Map<String, List<EvidenceReference>> strengthEvidence
+    ) {
+        return new ResumeEvaluationResult(
+                List.of(), strengths, List.of(), List.of(), List.of(), strengthEvidence
+        );
     }
 
     private static ResumeEvaluationResult.SkillEvidence notFoundSkill(String skill) {

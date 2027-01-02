@@ -103,6 +103,9 @@ public class ResumeAnalysisOutputValidator {
 
     public ResumeEvaluationResult validate(ResumeEvaluationResult result) {
         validateEvaluationStructure(result);
+        if (!result.strengths().isEmpty()) {
+            throw invalid("original resume text is required to verify strength evidence");
+        }
         for (int i = 0; i < result.skillEvidence().size(); i++) {
             ResumeEvaluationResult.SkillEvidence item = result.skillEvidence().get(i);
             if (item.evidenceLevel() != ResumeEvaluationResult.EvidenceLevel.NOT_FOUND) {
@@ -135,6 +138,20 @@ public class ResumeAnalysisOutputValidator {
         }
 
         validateStrings(result.strengths(), "strengths");
+        if (result.strengthEvidence() == null) {
+            throw invalid("strength evidence must not be null");
+        }
+        if (!result.strengthEvidence().keySet().equals(
+                new java.util.HashSet<>(result.strengths())
+        )) {
+            throw invalid("strength evidence keys must match returned strengths");
+        }
+        for (String strength : result.strengths()) {
+            List<EvidenceReference> references = result.strengthEvidence().get(strength);
+            if (references == null || references.isEmpty()) {
+                throw invalid("strength must contain verified evidence");
+            }
+        }
         validateStrings(result.missingInformation(), "missingInformation");
         validateStrings(result.improvementAreas(), "improvementAreas");
         validateStrings(result.factualWarnings(), "factualWarnings");
@@ -143,6 +160,9 @@ public class ResumeAnalysisOutputValidator {
     public ResumeEvaluationResult validate(ResumeEvaluationResult result, String resumeText) {
         validateEvaluationStructure(result);
         requireResumeText(resumeText);
+        for (var entry : result.strengthEvidence().entrySet()) {
+            validateRequiredReferences(entry.getValue(), resumeText, "strengthEvidence");
+        }
         for (int i = 0; i < result.skillEvidence().size(); i++) {
             ResumeEvaluationResult.SkillEvidence item = result.skillEvidence().get(i);
             String path = "skillEvidence[" + i + "]";
