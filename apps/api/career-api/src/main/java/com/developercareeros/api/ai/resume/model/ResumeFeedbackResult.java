@@ -1,6 +1,8 @@
 package com.developercareeros.api.ai.resume.model;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public record ResumeFeedbackResult(
@@ -9,7 +11,9 @@ public record ResumeFeedbackResult(
 ) implements Serializable {
 
     public ResumeFeedbackResult {
-        recommendations = recommendations == null ? List.of() : List.copyOf(recommendations);
+        recommendations = recommendations == null
+                ? null
+                : Collections.unmodifiableList(new ArrayList<>(recommendations));
     }
 
     public record FeedbackItem(

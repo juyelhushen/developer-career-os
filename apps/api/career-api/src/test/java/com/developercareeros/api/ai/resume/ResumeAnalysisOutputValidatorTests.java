@@ -2,9 +2,11 @@ package com.developercareeros.api.ai.resume;
 
 import com.developercareeros.api.ai.resume.model.ResumeEvaluationResult;
 import com.developercareeros.api.ai.resume.model.ResumeExtractionResult;
+import com.developercareeros.api.ai.resume.model.ResumeEvaluationDraft;
 import com.developercareeros.api.ai.resume.model.ResumeFeedbackResult;
 import org.junit.jupiter.api.Test;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Arrays;
 import java.util.List;
@@ -113,10 +115,9 @@ class ResumeAnalysisOutputValidatorTests {
 
     @Test
     void rejectsNullAndInvalidFeedbackValues() {
-        ResumeFeedbackResult nullRecommendation = mock(ResumeFeedbackResult.class);
-        when(nullRecommendation.overallAssessment()).thenReturn("Relevant");
-        when(nullRecommendation.recommendations()).thenReturn(
-                Arrays.asList((ResumeFeedbackResult.FeedbackItem) null)
+        ResumeFeedbackResult nullRecommendation = new ResumeFeedbackResult(
+                Arrays.asList((ResumeFeedbackResult.FeedbackItem) null),
+                "Relevant"
         );
         assertInvalid(() -> validator.validate(nullRecommendation), "recommendations[0]");
 
@@ -136,6 +137,60 @@ class ResumeAnalysisOutputValidatorTests {
 
         assertInvalid(() -> validator.validate(new ResumeFeedbackResult(List.of(), " ")),
                 "overallAssessment");
+    }
+
+    @Test
+    void rejectsFeedbackWithMissingCollectionsOrNestedFields() throws Exception {
+        JsonMapper mapper = JsonMapper.builder().build();
+
+        ResumeFeedbackResult missingRecommendations = mapper.readValue(
+                """
+                        {"overallAssessment":"Relevant"}
+                        """,
+                ResumeFeedbackResult.class
+        );
+        assertInvalid(
+                () -> validator.validate(missingRecommendations),
+                "recommendations must not be null"
+        );
+
+        ResumeFeedbackResult missingRecommendationFields = mapper.readValue(
+                """
+                        {
+                          "recommendations":[{"section":"Experience"}],
+                          "overallAssessment":"Relevant"
+                        }
+                        """,
+                ResumeFeedbackResult.class
+        );
+        assertInvalid(
+                () -> validator.validate(missingRecommendationFields),
+                "recommendations[0].issue"
+        );
+    }
+
+    @Test
+    void rejectsUnknownStructuredOutputEnumValues() {
+        JsonMapper mapper = JsonMapper.builder().build();
+
+        assertThatThrownBy(() -> mapper.readValue(
+                """
+                        {"evidenceLevel":"UNSUPPORTED","evidenceQuote":"Built Java services"}
+                        """,
+                ResumeEvaluationDraft.SkillEvidence.class
+        )).isInstanceOf(RuntimeException.class);
+
+        assertThatThrownBy(() -> mapper.readValue(
+                """
+                        {
+                          "recommendations":[
+                            {"section":"Experience","issue":"Impact","recommendation":"Clarify impact","priority":"URGENT"}
+                          ],
+                          "overallAssessment":"Relevant"
+                        }
+                        """,
+                ResumeFeedbackResult.class
+        )).isInstanceOf(RuntimeException.class);
     }
 
     @Test
@@ -436,6 +491,65 @@ class ResumeAnalysisOutputValidatorTests {
         );
 
         assertInvalid(() -> validator.validate(result, "Led a migration."), "invalid evidence offset");
+    }
+
+    @Test
+    void rejectsMalformedEvidenceReferences() {
+        ResumeEvaluationResult blankQuote = withStrengths(
+                List.of("Led migration"),
+                java.util.Map.of(
+                        "Led migration",
+                        List.of(new EvidenceReference(" ", 0, 1))
+                )
+        );
+        assertInvalid(
+                () -> validator.validate(blankQuote, "Led a migration."),
+                "evidence reference must contain a quotation"
+        );
+
+        ResumeEvaluationResult nullReference = mock(ResumeEvaluationResult.class);
+        when(nullReference.skillEvidence()).thenReturn(List.of());
+        when(nullReference.strengths()).thenReturn(List.of("Led migration"));
+        when(nullReference.strengthEvidence()).thenReturn(
+                java.util.Map.of("Led migration", Arrays.asList((EvidenceReference) null))
+        );
+        when(nullReference.missingInformation()).thenReturn(List.of());
+        when(nullReference.improvementAreas()).thenReturn(List.of());
+        when(nullReference.factualWarnings()).thenReturn(List.of());
+        assertInvalid(
+                () -> validator.validate(nullReference, "Led a migration."),
+                "evidence reference must contain a quotation"
+        );
+    }
+
+    @Test
+    void exactQuoteDoesNotProveSemanticSupportForClaim() {
+        String resume = "Built Java services.";
+        EvidenceReference reference = new ResumeEvidenceResolver().resolve(resume, "Built Java services.");
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Led a global team of 100 people"),
+                java.util.Map.of(
+                        "Led a global team of 100 people",
+                        List.of(reference)
+                )
+        );
+
+        assertThat(validator.validate(result, resume)).isSameAs(result);
+    }
+
+    @Test
+    void acceptsMultipleClaimsSharingOneVerifiedQuotation() {
+        String resume = "Built Java services.";
+        EvidenceReference reference = new ResumeEvidenceResolver().resolve(resume, "Built Java services.");
+        ResumeEvaluationResult result = withStrengths(
+                List.of("Built services", "Worked with Java"),
+                java.util.Map.of(
+                        "Built services", List.of(reference),
+                        "Worked with Java", List.of(reference)
+                )
+        );
+
+        assertThat(validator.validate(result, resume)).isSameAs(result);
     }
 
     @Test
